@@ -467,6 +467,9 @@ begin
   perform public.record_assistant_usage('00000000-0000-0000-0000-00000000000a', '2026-11-26', 3000, 100);
   assert (select messages = 2 and prompt_tokens = 8000 and completion_tokens = 300 from public.assistant_usage_daily
            where business_id = '00000000-0000-0000-0000-00000000000a' and day = '2026-11-26'), 'consumo diário não somou';
+  perform public.subscribe_newsletter('00000000-0000-0000-0000-00000000000a', 'lead.quiz@teste.local', 'quiz');
+  perform public.subscribe_newsletter('00000000-0000-0000-0000-00000000000a', 'cliente.pos@teste.local', 'pos');
+  assert (select string_agg(source, ',' order by source) from public.newsletter_subscribers where email in ('lead.quiz@teste.local', 'cliente.pos@teste.local')) = 'pos,quiz', 'origens quiz/pos';
   raise notice 'OK novidades: e-mail normalizado, sem duplicar, reinscrição e validação; assistente começa desligada';
 end $$;
 set local role anon;
@@ -483,6 +486,10 @@ begin
   begin
     perform public.record_assistant_usage('00000000-0000-0000-0000-00000000000a', '2026-11-26', 1, 1);
     raise exception 'FALHOU: visitante registrou consumo da assistente';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform 1 from public.quiz_responses limit 1;
+    raise exception 'FALHOU: visitante leu os resultados do quiz';
   exception when insufficient_privilege then null; end;
   begin
     perform 1 from public.faq_items limit 1;

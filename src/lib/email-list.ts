@@ -6,7 +6,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAnonymizedPhone } from "@/lib/phone";
 
-export type EmailOrigin = "agendamento" | "site" | "faq" | "assistente";
+export type EmailOrigin = "agendamento" | "site" | "faq" | "assistente" | "quiz" | "pos";
 export type EmailStatus = "atendida" | "agendada" | "nunca";
 
 export const ORIGIN_LABEL: Record<EmailOrigin, string> = {
@@ -14,6 +14,8 @@ export const ORIGIN_LABEL: Record<EmailOrigin, string> = {
   site: "Página inicial",
   faq: "Página Dúvidas",
   assistente: "Assistente Mel",
+  quiz: "Quiz da pele",
+  pos: "Pós-atendimento",
 };
 export const STATUS_LABEL: Record<EmailStatus, string> = {
   atendida: "Já foi atendida",

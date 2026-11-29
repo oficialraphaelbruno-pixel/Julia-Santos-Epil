@@ -163,3 +163,20 @@ describe("Crédito da OpenAI", () => {
     expect(formatUsd(8.5)).toBe("US$ 8,50");
   });
 });
+
+describe("Quiz da pele (material do Lovable)", () => {
+  it("tem as 8 perguntas e calcula os 3 resultados pelas faixas de 70% e 40%", async () => {
+    const { QUIZ_QUESTIONS, scoreQuiz, cleanSource } = await import("@/lib/skin-quiz");
+    expect(QUIZ_QUESTIONS).toHaveLength(8);
+    const best = QUIZ_QUESTIONS.map((q) => q.scores.indexOf(Math.max(...q.scores)));
+    const worst = QUIZ_QUESTIONS.map((q) => q.scores.indexOf(Math.min(...q.scores)));
+    expect(scoreQuiz(best)).toEqual({ result: "ready", percent: 100 });
+    expect(scoreQuiz(worst)?.result).toBe("needs_care");
+    // "Às vezes"/"Algumas vezes" em tudo: meio do caminho
+    expect(scoreQuiz([1, 1, 1, 1, 1, 1, 1, 1])?.result).toBe("evolving");
+    expect(scoreQuiz([0, 0])).toBeNull();
+    expect(scoreQuiz([9, 0, 0, 0, 0, 0, 0, 0])).toBeNull();
+    expect(cleanSource("Instagram")).toBe("instagram");
+    expect(cleanSource("<script>")).toBeNull();
+  });
+});

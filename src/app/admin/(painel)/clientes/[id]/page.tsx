@@ -8,6 +8,7 @@ import { signedClientPhotos } from "@/lib/client-photos";
 import { ClientReferralCard, type ClientReferralData } from "@/components/admin/client-referral-card";
 import { clientReferralLink } from "@/lib/public-data";
 import { SITE_URL } from "@/lib/env";
+import { whatsappLink } from "@/lib/whatsapp";
 import { WhatsAppActions } from "@/components/admin/whatsapp-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -59,6 +60,15 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
     rewards: (rewards ?? []) as ClientReferralData["rewards"],
   };
   const expiredRewardIds = referral.rewards.filter((r) => r.expires_at && Date.parse(r.expires_at) < now).map((r) => r.id);
+  const lastService = past.find((a) => a.status === "completed")?.service_name.split(" + ")[0] ?? null;
+  const firstName = c.full_name.split(" ")[0];
+  const postCareUrl = `${SITE_URL}/pos-atendimento?nome=${encodeURIComponent(firstName)}${lastService ? `&servico=${encodeURIComponent(lastService)}` : ""}`;
+  const postCareHref = anonymized
+    ? null
+    : whatsappLink(
+        c.phone,
+        `Oi, ${firstName}! Obrigada por vir 💛 Preparei aqui os cuidados para os próximos dias, o atalho para agendar a próxima sessão e o programa de indicação: ${postCareUrl}`,
+      );
   const inactive = c.last_visit && now - new Date(c.last_visit).getTime() > 90 * 864e5 && upcoming.length === 0;
 
   return (
@@ -156,6 +166,22 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           </div>
 
           <ClientReferralCard data={referral} phone={c.phone} firstName={c.full_name.split(" ")[0]} tz={tz} expiredIds={expiredRewardIds} />
+
+          {!anonymized && postCareHref ? (
+            <Card>
+              <CardContent className="space-y-2">
+                <p className="font-display text-lg">Pós-atendimento</p>
+                <p className="text-[13px] text-muted">
+                  Envia para a cliente a página com os cuidados depois{lastService ? ` de ${lastService}` : ""}, o atalho para a próxima sessão e o programa de indicação.
+                </p>
+                <Button asChild size="sm" variant="whatsapp" data-testid="enviar-pos-atendimento">
+                  <a href={postCareHref} target="_blank" rel="noopener noreferrer">
+                    Enviar pós-atendimento
+                  </a>
+                </Button>
+              </CardContent>
+            </Card>
+          ) : null}
 
           <Card>
             <CardContent>

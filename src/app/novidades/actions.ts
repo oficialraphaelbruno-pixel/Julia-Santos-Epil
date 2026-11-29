@@ -9,7 +9,7 @@ import { suggestEmailFix } from "@/lib/email-typos";
 const schema = z.object({
   slug: z.string().trim().min(1).max(60),
   email: z.string().trim().toLowerCase().pipe(z.email("Confira o e-mail")).pipe(z.string().max(254)),
-  source: z.enum(["site", "faq", "assistente"]),
+  source: z.enum(["site", "faq", "assistente", "quiz", "pos"]),
   // campo invisível: pessoas não preenchem, robôs sim
   website: z.string().max(0).optional().default(""),
 });

@@ -107,3 +107,10 @@
 - **Painel → E-mails (novidades)**: junta quem aceitou novidades no agendamento com as inscrições do site/Mel (um e-mail por linha, com as origens). Filtros: origem, situação (atendida / agendou / nunca agendou), serviço já feito, sumidas há 90+ dias, mês de aniversário, busca. "Baixar lista (CSV para o Resend)" (exige a área Exportar), "Copiar e-mails" e remover da lista.
 - Teste: `npm run test:e2e:faq-mel`.
 - **Crédito da OpenAI** (painel → FAQ e assistente Mel): saldo estimado = saldo informado na recarga − gasto (estimado pelos tokens de cada mensagem, ou real pela API de custos com `OPENAI_ADMIN_KEY`). Alertas "Hora de abastecer" e "Crédito esgotado", botão Abastecer. Consumo diário em `assistant_usage_daily`.
+
+## Quiz da pele (leads), pós-atendimento (clientes) e links para enviar
+
+- **/quiz**: quiz "Descubra se sua pele está pronta para a epilação" trazido do material do Lovable (8 perguntas, pontuação 0–3, faixas ≥70% pronta, ≥40% no caminho, senão pedindo cuidado). No resultado: Agendar (agendamento do site, não mais o sistema antigo), WhatsApp (número do painel), cuidados por serviço, Instagram e caixa de promoções (origem "quiz"). Resultados guardados sem dados pessoais (`quiz_responses`), com a origem do link (`?origem=instagram`).
+- **/pos-atendimento**: agradecimento (com `?nome=`), cuidados depois de cada serviço (o serviço de `?servico=` já aberto), botão para a próxima sessão, gerar link de indicação (WhatsApp + e-mail), Instagram e promoções (origem "pos"). Não aparece no Google.
+- **Painel → Links para enviar**: links do quiz (bio do Instagram, WhatsApp, geral) e do pós-atendimento, com copiar/enviar no WhatsApp; contagem dos últimos 30 dias por resultado e por origem. Na ficha da cliente: botão "Enviar pós-atendimento" com o nome e o último serviço.
+- Teste: `npm run test:e2e:quiz`.

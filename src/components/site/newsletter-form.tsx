@@ -14,7 +14,7 @@ export function NewsletterForm({
   onDone,
 }: {
   slug: string;
-  source: "site" | "faq" | "assistente";
+  source: "site" | "faq" | "assistente" | "quiz" | "pos";
   compact?: boolean;
   className?: string;
   onDone?: () => void;

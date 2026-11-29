@@ -111,9 +111,7 @@ async function bookingUntilReview(ctx, { name, phone, dayIndex = 0, slotIndex = 
   const p = await ctx.newPage();
   await p.goto(`${BASE}/agendar/${SLUG}`);
   await p.getByRole("button", { name: new RegExp(SERVICE) }).click();
-  const days = p.locator("[role=gridcell]:not([disabled])");
-  await days.first().waitFor({ timeout: 15000 });
-  await days.nth(dayIndex).click();
+  await pickDay(p, dayIndex);
   const slots = p.locator("button[aria-pressed], button[aria-selected]").filter({ hasText: /^\d{2}:\d{2}$/ });
   await slots.first().waitFor({ timeout: 15000 });
   const time = (await slots.nth(slotIndex).textContent()).trim();
@@ -175,7 +173,7 @@ await step("TESTE 7", "Mesmo horário não pode ser reservado por outra cliente 
   const p = await c2.newPage();
   await p.goto(`${BASE}/agendar/${SLUG}`);
   await p.getByRole("button", { name: new RegExp(SERVICE) }).click();
-  await p.locator("[role=gridcell]:not([disabled])").nth(1).click();
+  await pickDay(p, 1);
   const slots = p.locator("button[aria-pressed], button[aria-selected]").filter({ hasText: /^\d{2}:\d{2}$/ });
   await slots.first().waitFor();
   const times = (await slots.allTextContents()).map((t) => t.trim());
