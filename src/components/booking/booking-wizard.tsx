@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -58,6 +58,9 @@ interface Props {
   todayKey: string;
   maxKey: string;
   initialServiceId?: string;
+  /** Dia e horário escolhidos na assistente (?data=AAAA-MM-DD&hora=HH:MM). */
+  initialDate?: string;
+  initialTime?: string;
   siteUrl: string;
   /** Cupom recebido por link de divulgação (?cupom=). */
   linkCoupon?: { code: string; label: string; serviceNames: string[] | null } | null;
@@ -130,6 +133,29 @@ export function BookingWizard(props: Props) {
     },
     [business.slug, service, offerIds],
   );
+
+  // Horário escolhido na assistente: abre direto na etapa de dados, se o horário ainda estiver livre.
+  const preselectDone = useRef(false);
+  useEffect(() => {
+    if (preselectDone.current || !initial || !props.initialDate || props.initialDate > maxKey) return;
+    preselectDone.current = true;
+    const d = props.initialDate;
+    setDay(d);
+    setStep(2);
+    setSlotsLoading(true);
+    void getAvailableSlotsAction(business.slug, initial.id, d, [])
+      .then((list) => {
+        setSlots(list);
+        const match = props.initialTime ? list.find((s) => formatTime(s.start, tz) === props.initialTime) : undefined;
+        if (match) {
+          setSlot(match);
+          setStep(3);
+        } else if (props.initialTime) {
+          setNotice("Esse horário acabou de ser reservado. Escolha outro horário livre abaixo.");
+        }
+      })
+      .finally(() => setSlotsLoading(false));
+  }, [initial, props.initialDate, props.initialTime, maxKey, business.slug, tz]);
 
   const servicesByCategory = useMemo(() => {
     const groups = categories

@@ -2,15 +2,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { CalendarHeart, CalendarSearch, Gift, SendHorizontal, X } from "lucide-react";
-import { askMelAction } from "@/app/mel/actions";
+import { CalendarClock, CalendarHeart, CalendarSearch, Check, Gift, Loader2, PhoneCall, SendHorizontal, X } from "lucide-react";
+import { askMelAction, melAvailabilityAction, melContactAction, type MelAvailability } from "@/app/mel/actions";
 import { NewsletterForm } from "@/components/site/newsletter-form";
 import { ReferralLinkBox } from "@/components/site/referral-link-box";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { cleanVisitorName, type MelAction } from "@/lib/mel-prompt";
 import { cn } from "@/lib/utils";
 
-type Kind = "askName" | "menu" | "services" | "referral";
+type Kind = "askName" | "menu" | "services" | "bookingServices" | "slots" | "contact" | "referral" | "welcomeBack";
 interface Msg {
   role: "user" | "assistant";
   content: string;
@@ -18,6 +18,7 @@ interface Msg {
   /** Mensagem montada no próprio site (não vai para a OpenAI). */
   local?: boolean;
   kind?: Kind;
+  availability?: MelAvailability;
 }
 interface Saved {
   msgs: Msg[];
@@ -25,13 +26,41 @@ interface Saved {
   skippedName: boolean;
   subscribed: boolean;
 }
+/** Lembrança neste aparelho (só no navegador da pessoa): primeiro nome e último serviço consultado. */
+interface Remembered {
+  name: string | null;
+  serviceId: string | null;
+  serviceName: string | null;
+}
 export interface MelReferralInfo {
   rewardLabel: string;
   friendLabel: string | null;
   validDays: number | null;
 }
+export interface MelService {
+  id: string;
+  name: string;
+}
 
-const STORAGE_KEY = "mel-chat-v2";
+const STORAGE_KEY = "mel-chat-v3";
+const MEMORY_KEY = "mel-visitante-v1";
+
+function readMemory(): Remembered | null {
+  try {
+    const raw = localStorage.getItem(MEMORY_KEY);
+    return raw ? (JSON.parse(raw) as Remembered) : null;
+  } catch {
+    return null;
+  }
+}
+function writeMemory(patch: Partial<Remembered>) {
+  try {
+    const cur = readMemory() ?? { name: null, serviceId: null, serviceName: null };
+    localStorage.setItem(MEMORY_KEY, JSON.stringify({ ...cur, ...patch }));
+  } catch {
+    /* armazenamento indisponível */
+  }
+}
 
 export function MelWidget({
   slug,
@@ -39,6 +68,7 @@ export function MelWidget({
   welcome,
   services,
   referral,
+  ownerName,
   bookingHref,
   whatsappHref,
   instagramHref,
@@ -47,8 +77,9 @@ export function MelWidget({
   slug: string;
   name: string;
   welcome: string;
-  services: string[];
+  services: MelService[];
   referral: MelReferralInfo | null;
+  ownerName: string;
   bookingHref: string | null;
   whatsappHref: string | null;
   instagramHref: string | null;
@@ -57,7 +88,7 @@ export function MelWidget({
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>(() => [
     { role: "assistant", content: welcome, local: true },
-    { role: "assistant", content: "Antes de começar, como posso te chamar? 😊", local: true, kind: "askName" },
+    { role: "assistant", content: "Para te atender melhor, como posso te chamar?", local: true, kind: "askName" },
   ]);
   const [visitorName, setVisitorName] = useState<string | null>(null);
   const [skippedName, setSkippedName] = useState(false);
@@ -65,29 +96,46 @@ export function MelWidget({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const needsName = !visitorName && !skippedName;
   const consultHref = `/agendar/${slug}/consultar`;
 
-  // Conversa guardada só nesta aba do navegador (some ao fechar a aba).
+  // Restaura a conversa desta aba; se for a primeira visita da aba, reconhece quem já conversou neste aparelho.
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const saved = JSON.parse(raw) as Saved;
-      if (Array.isArray(saved.msgs) && saved.msgs.length) {
-        /* eslint-disable react-hooks/set-state-in-effect -- restaura a conversa salva na aba */
-        setMsgs(saved.msgs);
-        setVisitorName(cleanVisitorName(saved.visitorName));
-        setSkippedName(Boolean(saved.skippedName));
-        setSubscribed(Boolean(saved.subscribed));
-        /* eslint-enable react-hooks/set-state-in-effect */
+      if (raw) {
+        const saved = JSON.parse(raw) as Saved;
+        if (Array.isArray(saved.msgs) && saved.msgs.length) {
+          /* eslint-disable react-hooks/set-state-in-effect -- restaura a conversa salva na aba */
+          setMsgs(saved.msgs);
+          setVisitorName(cleanVisitorName(saved.visitorName));
+          setSkippedName(Boolean(saved.skippedName));
+          setSubscribed(Boolean(saved.subscribed));
+          return;
+        }
       }
     } catch {
       /* armazenamento indisponível */
     }
-  }, []);
+    const mem = readMemory();
+    const remembered = cleanVisitorName(mem?.name);
+    if (remembered) {
+      setVisitorName(remembered);
+      const svc = mem?.serviceId && services.some((s) => s.id === mem.serviceId) ? mem.serviceName : null;
+      setMsgs([
+        {
+          role: "assistant",
+          content: `Que bom te ver de novo, ${remembered}! 💛${svc ? ` Da última vez você olhou os horários de ${svc}. Quer ver o que está livre agora?` : " Como posso te ajudar hoje?"}`,
+          local: true,
+          kind: "welcomeBack",
+        },
+      ]);
+      /* eslint-enable react-hooks/set-state-in-effect */
+    }
+  }, [services]);
   useEffect(() => {
     try {
       const saved: Saved = { msgs: msgs.slice(-40), visitorName, skippedName, subscribed };
@@ -96,13 +144,14 @@ export function MelWidget({
       /* armazenamento indisponível */
     }
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
-  }, [msgs, pending, visitorName, skippedName, subscribed]);
+  }, [msgs, pending, loadingSlots, visitorName, skippedName, subscribed]);
   useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 50);
   }, [open]);
 
   const push = (...m: Msg[]) => setMsgs((prev) => [...prev, ...m]);
   const greetName = visitorName ? `, ${visitorName}` : "";
+  const lastUserQuestion = [...msgs].reverse().find((m) => m.role === "user" && !m.local)?.content ?? null;
 
   function handleName(value: string) {
     const typed = value.trim();
@@ -110,14 +159,25 @@ export function MelWidget({
     setText("");
     const n = cleanVisitorName(typed);
     if (!n) {
-      push({ role: "user", content: typed, local: true }, { role: "assistant", content: "Não entendi muito bem 🙈 Pode me dizer só o seu primeiro nome?", local: true, kind: "askName" });
+      push({ role: "user", content: typed, local: true }, { role: "assistant", content: "Desculpe, não entendi. Pode me dizer só o seu primeiro nome?", local: true, kind: "askName" });
       return;
     }
     setVisitorName(n);
+    writeMemory({ name: n });
     push(
       { role: "user", content: typed, local: true },
-      { role: "assistant", content: `Que alegria te conhecer, ${n}! 💛 Me conta: como posso te ajudar? Você pode escolher uma opção ou escrever sua dúvida.`, local: true, kind: "menu" },
+      { role: "assistant", content: `Prazer, ${n}! 💛 Como posso te ajudar hoje? Você pode escolher uma opção abaixo ou escrever sua dúvida.`, local: true, kind: "menu" },
     );
+  }
+
+  function forgetMe() {
+    writeMemory({ name: null, serviceId: null, serviceName: null });
+    setVisitorName(null);
+    setSkippedName(false);
+    setMsgs([
+      { role: "assistant", content: welcome, local: true },
+      { role: "assistant", content: "Para te atender melhor, como posso te chamar?", local: true, kind: "askName" },
+    ]);
   }
 
   function ask(message: string) {
@@ -140,26 +200,70 @@ export function MelWidget({
     });
   }
 
+  async function showSlots(service: MelService) {
+    if (loadingSlots) return;
+    setError(null);
+    writeMemory({ serviceId: service.id, serviceName: service.name });
+    push({ role: "user", content: `Quero ver os horários para ${service.name}.`, local: true });
+    setLoadingSlots(true);
+    try {
+      const r = await melAvailabilityAction(slug, service.id);
+      if (!r.ok) {
+        push({ role: "assistant", content: r.error, local: true, actions: ["contato"] });
+      } else if (!r.data.days.length) {
+        push({
+          role: "assistant",
+          content: `No momento não encontrei horários livres nos próximos dias para ${r.data.serviceName}. Se quiser, a ${ownerName} te chama no WhatsApp para encontrar a melhor data.`,
+          local: true,
+          actions: ["contato"],
+        });
+      } else {
+        push({
+          role: "assistant",
+          content: `Estes são os próximos horários livres para ${r.data.serviceName}${greetName}. Toque no horário que preferir para confirmar seus dados:`,
+          local: true,
+          kind: "slots",
+          availability: r.data,
+        });
+      }
+    } catch {
+      setError("Sem conexão no momento. Tente de novo.");
+    } finally {
+      setLoadingSlots(false);
+    }
+  }
+
   function submit() {
     if (needsName) handleName(text);
     else ask(text);
   }
 
+  const askBookingService = () =>
+    push({ role: "assistant", content: `Claro${greetName}! Para qual serviço você quer ver os horários?`, local: true, kind: "bookingServices" });
+  const askContact = () =>
+    push({
+      role: "assistant",
+      content: `Sem problema${greetName}! Deixe seu WhatsApp que a ${ownerName} te chama para tirar suas dúvidas e ajudar a escolher o melhor horário 💛`,
+      local: true,
+      kind: "contact",
+    });
+
   const menuOptions: { label: string; testId: string; run: () => void }[] = [
+    ...(bookingHref ? [{ label: "Ver horários disponíveis 📅", testId: "mel-menu-horarios", run: askBookingService }] : []),
     {
-      label: "Qual procedimento vou fazer? 🌸",
+      label: "Cuidados antes e depois 🌸",
       testId: "mel-menu-procedimento",
       run: () =>
         push({
           role: "assistant",
-          content: `Qual procedimento você vai fazer${greetName}? Assim eu te passo os cuidados certinhos de antes e depois 💛`,
+          content: `Qual procedimento você vai fazer${greetName}? Assim te passo os cuidados certos de antes e depois.`,
           local: true,
           kind: "services",
         }),
     },
     { label: "Já tenho agendamento", testId: "mel-menu-agendamento", run: () => ask("Já tenho um agendamento e queria mais informações.") },
     { label: "Pagamento e sinal", testId: "mel-menu-pagamento", run: () => ask("Como funciona o pagamento e o sinal?") },
-    { label: "Quero agendar", testId: "mel-menu-agendar", run: () => ask("Quero agendar um horário. Como faço?") },
+    { label: `Falar com a ${ownerName}`, testId: "mel-menu-contato", run: askContact },
     ...(referral
       ? [
           {
@@ -176,12 +280,12 @@ export function MelWidget({
     ...(!subscribed
       ? [
           {
-            label: "Quero receber promoções 🎁",
+            label: "Receber promoções 🎁",
             testId: "mel-menu-promocoes",
             run: () =>
               push({
                 role: "assistant",
-                content: `Ebaa${greetName}! Deixa seu e-mail aqui que eu te mando as promoções, os descontos e os cupons em primeira mão 💛`,
+                content: `Que bom${greetName}! Deixe seu e-mail e você recebe as promoções, descontos e cupons em primeira mão 💛`,
                 actions: ["novidades"],
                 local: true,
               }),
@@ -189,6 +293,16 @@ export function MelWidget({
         ]
       : []),
   ];
+
+  const serviceChips = (onPick: (s: MelService) => void, testId: string) => (
+    <div className="flex flex-wrap gap-2 pt-1" data-testid={testId}>
+      {services.map((s) => (
+        <Chip key={s.id} onClick={() => onPick(s)}>
+          {s.name}
+        </Chip>
+      ))}
+    </div>
+  );
 
   return (
     <>
@@ -201,7 +315,7 @@ export function MelWidget({
           data-testid="mel-open"
         >
           <span className="hidden rounded-full bg-white px-4 py-2 text-[13px] font-medium text-ink shadow-lift ring-1 ring-champagne/40 transition group-hover:-translate-x-0.5 sm:block">
-            Dúvidas? Fale com a {name} 💛
+            {visitorName ? `Oi, ${visitorName}! Posso ajudar?` : `Dúvidas ou horários? Fale com a ${name} 💛`}
           </span>
           <span className="relative grid size-16 place-items-center rounded-full bg-white shadow-lift ring-2 ring-champagne/70 transition group-hover:scale-105 sm:size-[72px]">
             <Image src="/brand/mel-avatar-v2.webp" alt="" width={72} height={72} className="size-14 object-contain sm:size-16" />
@@ -212,7 +326,7 @@ export function MelWidget({
 
       {open ? (
         <div
-          className="fixed inset-x-2 bottom-2 z-50 flex max-h-[min(660px,calc(100dvh-1rem))] flex-col overflow-hidden rounded-3xl border border-champagne/50 bg-ivory shadow-[0_24px_60px_-20px_rgba(60,40,10,0.45)] sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[400px]"
+          className="fixed inset-x-2 bottom-2 z-50 flex max-h-[min(680px,calc(100dvh-1rem))] flex-col overflow-hidden rounded-3xl border border-champagne/50 bg-ivory shadow-[0_24px_60px_-20px_rgba(60,40,10,0.45)] sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[410px]"
           role="dialog"
           aria-label={`Conversa com a ${name}`}
           data-testid="mel-panel"
@@ -223,7 +337,7 @@ export function MelWidget({
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-display text-lg leading-tight">{name}</p>
-              <p className="text-[12px] text-white/85">Assistente virtual · responde na hora</p>
+              <p className="text-[12px] text-white/85">Assistente virtual · atendimento na hora</p>
             </div>
             <button type="button" onClick={() => setOpen(false)} className="grid size-9 place-items-center rounded-full hover:bg-white/15" aria-label="Fechar conversa" data-testid="mel-close">
               <X className="size-5" />
@@ -233,9 +347,10 @@ export function MelWidget({
           <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
             {msgs.map((m, i) => {
               const isLast = i === msgs.length - 1;
+              const idle = isLast && !pending && !loadingSlots;
               return (
                 <div key={i} className={cn("flex", m.role === "user" ? "justify-end" : "justify-start")}>
-                  <div className={cn("max-w-[88%]", m.role === "assistant" && "space-y-2")}>
+                  <div className={cn("max-w-[90%]", m.role === "assistant" && "space-y-2")}>
                     <p
                       className={cn(
                         "whitespace-pre-line rounded-2xl px-4 py-2.5 text-[14.5px] leading-relaxed",
@@ -252,7 +367,7 @@ export function MelWidget({
                         className="text-[12.5px] text-muted underline underline-offset-2"
                         onClick={() => {
                           setSkippedName(true);
-                          push({ role: "assistant", content: "Tudo bem! 💛 Me conta: como posso te ajudar? Você pode escolher uma opção ou escrever sua dúvida.", local: true, kind: "menu" });
+                          push({ role: "assistant", content: "Tudo bem! 💛 Como posso te ajudar hoje? Você pode escolher uma opção abaixo ou escrever sua dúvida.", local: true, kind: "menu" });
                         }}
                         data-testid="mel-pular-nome"
                       >
@@ -260,7 +375,27 @@ export function MelWidget({
                       </button>
                     ) : null}
 
-                    {m.kind === "menu" && isLast && !pending ? (
+                    {m.kind === "welcomeBack" && idle ? (
+                      <div className="flex flex-wrap gap-2 pt-1" data-testid="mel-de-volta">
+                        {(() => {
+                          const mem = readMemory();
+                          const svc = services.find((s) => s.id === mem?.serviceId);
+                          return svc && bookingHref ? (
+                            <Chip onClick={() => void showSlots(svc)} testId="mel-de-volta-horarios">
+                              Ver horários de {svc.name}
+                            </Chip>
+                          ) : null;
+                        })()}
+                        <Chip onClick={() => push({ role: "assistant", content: "Claro! É só escolher uma opção ou escrever sua dúvida 💛", local: true, kind: "menu" })} testId="mel-de-volta-menu">
+                          Ver outras opções
+                        </Chip>
+                        <button type="button" className="px-1 text-[12px] text-muted underline underline-offset-2" onClick={forgetMe} data-testid="mel-nao-sou">
+                          Não sou {visitorName}
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {m.kind === "menu" && idle ? (
                       <div className="flex flex-wrap gap-2 pt-1" data-testid="mel-quick">
                         {menuOptions.map((o) => (
                           <Chip key={o.label} onClick={o.run} testId={o.testId}>
@@ -270,15 +405,30 @@ export function MelWidget({
                       </div>
                     ) : null}
 
-                    {m.kind === "services" && isLast && !pending ? (
-                      <div className="flex flex-wrap gap-2 pt-1" data-testid="mel-servicos">
-                        {services.map((s) => (
-                          <Chip key={s} onClick={() => ask(`Vou fazer ${s}. Quais são os cuidados antes e depois?`)}>
-                            {s}
-                          </Chip>
-                        ))}
-                        <Chip onClick={() => ask("Ainda não sei qual procedimento fazer. Pode me ajudar?")}>Ainda não sei</Chip>
-                      </div>
+                    {m.kind === "services" && idle
+                      ? serviceChips((s) => ask(`Vou fazer ${s.name}. Quais são os cuidados antes e depois?`), "mel-servicos")
+                      : null}
+
+                    {m.kind === "bookingServices" && idle ? serviceChips((s) => void showSlots(s), "mel-servicos-horarios") : null}
+
+                    {m.kind === "slots" && m.availability ? (
+                      <SlotsBox
+                        slug={slug}
+                        availability={m.availability}
+                        onContact={askContact}
+                        interactive={isLast || i >= msgs.length - 3}
+                      />
+                    ) : null}
+
+                    {m.kind === "contact" ? (
+                      <ContactBox
+                        slug={slug}
+                        visitorName={visitorName}
+                        ownerName={ownerName}
+                        services={services}
+                        defaultService={readMemory()?.serviceName ?? null}
+                        context={lastUserQuestion}
+                      />
                     ) : null}
 
                     {m.kind === "referral" && referral ? (
@@ -287,12 +437,36 @@ export function MelWidget({
 
                     {m.role === "assistant" && m.actions?.length ? (
                       <div className="flex flex-col gap-2">
-                        {m.actions.map((a) =>
-                          a === "indicar" ? (
-                            referral ? (
+                        {m.actions.map((a) => {
+                          if (a === "indicar") {
+                            return referral ? (
                               <ReferralLinkBox key={a} slug={slug} visitorName={visitorName} whatsappHref={whatsappHref} bookingHref={bookingHref} friendLabel={referral.friendLabel} />
-                            ) : null
-                          ) : (
+                            ) : null;
+                          }
+                          if (a === "horarios") {
+                            return bookingHref ? (
+                              <div key={a} className="rounded-2xl bg-white p-3 shadow-soft" data-testid="mel-action-horarios">
+                                <p className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-ink">
+                                  <CalendarClock className="size-4 text-gold" /> Ver horários livres para:
+                                </p>
+                                {serviceChips((s) => void showSlots(s), "mel-action-horarios-servicos")}
+                              </div>
+                            ) : null;
+                          }
+                          if (a === "contato") {
+                            return (
+                              <button
+                                key={a}
+                                type="button"
+                                onClick={askContact}
+                                className="inline-flex items-center justify-center gap-2 rounded-full border border-champagne/70 bg-white px-4 py-2 text-[13px] font-medium text-gold-dark hover:bg-cream"
+                                data-testid="mel-action-contato"
+                              >
+                                <PhoneCall className="size-4" /> Quero que a {ownerName} me chame
+                              </button>
+                            );
+                          }
+                          return (
                             <ActionButton
                               key={a}
                               action={a}
@@ -305,12 +479,12 @@ export function MelWidget({
                               subscribed={subscribed}
                               onSubscribed={() => setSubscribed(true)}
                             />
-                          ),
-                        )}
+                          );
+                        })}
                       </div>
                     ) : null}
 
-                    {m.role === "assistant" && !m.local && isLast && !pending ? (
+                    {m.role === "assistant" && (!m.local || m.kind === "slots") && idle ? (
                       <div className="flex flex-wrap gap-2 pt-1" data-testid="mel-seguir">
                         <Chip
                           onClick={() => push({ role: "assistant", content: `Claro${greetName}! É só escolher uma opção ou escrever sua dúvida 💛`, local: true, kind: "menu" })}
@@ -319,7 +493,7 @@ export function MelWidget({
                           Tenho outra dúvida
                         </Chip>
                         <Chip onClick={() => ask("Era só isso, obrigada!")} testId="mel-era-so-isso">
-                          Era só isso, obrigada 💛
+                          Era só isso, obrigada
                         </Chip>
                       </div>
                     ) : null}
@@ -327,7 +501,7 @@ export function MelWidget({
                 </div>
               );
             })}
-            {pending ? (
+            {pending || loadingSlots ? (
               <div className="flex justify-start" data-testid="mel-typing">
                 <span className="inline-flex gap-1 rounded-2xl rounded-bl-md bg-white px-4 py-3 shadow-soft" aria-label={`${name} está digitando`}>
                   <span className="size-2 animate-bounce rounded-full bg-gold [animation-delay:-0.3s]" />
@@ -382,7 +556,7 @@ export function MelWidget({
               </button>
             </div>
             <p className="mt-1.5 px-1 text-[11px] leading-snug text-muted">
-              Sou uma assistente virtual e posso errar. Não envie dados de saúde ou documentos.{" "}
+              Assistente virtual: confirme informações importantes com o studio. Não envie dados de saúde ou documentos.{" "}
               <Link href="/privacidade" className="underline underline-offset-2">
                 Privacidade
               </Link>
@@ -397,7 +571,7 @@ export function MelWidget({
 function referralText(r: MelReferralInfo) {
   const friend = r.friendLabel ? ` Ela ganha ${r.friendLabel} no primeiro agendamento.` : "";
   const validity = r.validDays ? ` (válido por ${r.validDays} dias)` : "";
-  return `Funciona assim 💛\n\n1. Você envia o seu link pessoal para uma amiga que ainda não é cliente.${friend}\n2. A indicação fica registrada quando ela agenda pelo seu link.\n3. Depois que ela for atendida, você ganha ${r.rewardLabel} no seu próximo agendamento${validity}. O desconto entra sozinho quando você agendar pelo site com o mesmo WhatsApp e e-mail do seu cadastro.\n\nPara gerar o seu link, me passa o WhatsApp e o e-mail que você usou no agendamento:`;
+  return `Funciona assim 💛\n\n1. Você envia o seu link pessoal para uma amiga que ainda não é cliente.${friend}\n2. A indicação fica registrada quando ela agenda pelo seu link.\n3. Depois que ela for atendida, você ganha ${r.rewardLabel} no seu próximo agendamento${validity}. O desconto entra sozinho quando você agendar pelo site com o mesmo WhatsApp e e-mail do seu cadastro.\n\nPara gerar o seu link, informe o WhatsApp e o e-mail que você usou no agendamento:`;
 }
 
 function Chip({ children, onClick, testId }: { children: React.ReactNode; onClick: () => void; testId?: string }) {
@@ -410,6 +584,117 @@ function Chip({ children, onClick, testId }: { children: React.ReactNode; onClic
     >
       {children}
     </button>
+  );
+}
+
+/** Horários livres de verdade: cada horário abre o agendamento já com serviço, dia e hora escolhidos. */
+function SlotsBox({ slug, availability, onContact, interactive }: { slug: string; availability: MelAvailability; onContact: () => void; interactive: boolean }) {
+  const base = `/agendar/${slug}?servico=${availability.serviceId}`;
+  return (
+    <div className="space-y-3 rounded-2xl bg-white p-3 shadow-soft" data-testid="mel-horarios">
+      {availability.days.map((d) => (
+        <div key={d.date}>
+          <p className="mb-1.5 text-[12.5px] font-medium uppercase tracking-wide text-gold-dark">{d.label}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {d.times.map((t) => (
+              <Link
+                key={t}
+                href={`${base}&data=${d.date}&hora=${encodeURIComponent(t)}`}
+                className="rounded-full bg-cream px-3 py-1.5 text-[13px] font-medium text-gold-deep transition hover:bg-gold-dark hover:text-white"
+                data-testid="mel-horario"
+              >
+                {t}
+              </Link>
+            ))}
+          </div>
+        </div>
+      ))}
+      {interactive ? (
+        <div className="flex flex-col gap-1.5 border-t border-line pt-2.5">
+          <Link href={base} className="inline-flex items-center justify-center gap-2 rounded-full bg-gold-dark px-4 py-2 text-[13px] font-medium text-white" data-testid="mel-mais-datas">
+            <CalendarHeart className="size-4" /> Ver mais datas no calendário
+          </Link>
+          <button type="button" onClick={onContact} className="text-[12.5px] text-muted underline underline-offset-2" data-testid="mel-horarios-contato">
+            Prefiro que me chamem no WhatsApp
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Pedido de contato (follow-up): a dona chama a pessoa no WhatsApp. */
+function ContactBox({
+  slug,
+  visitorName,
+  ownerName,
+  services,
+  defaultService,
+  context,
+}: {
+  slug: string;
+  visitorName: string | null;
+  ownerName: string;
+  services: MelService[];
+  defaultService: string | null;
+  context: string | null;
+}) {
+  const [name, setName] = useState(visitorName ?? "");
+  const [phone, setPhone] = useState("");
+  const [service, setService] = useState(defaultService && services.some((s) => s.name === defaultService) ? defaultService : "");
+  const [consent, setConsent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  if (done) {
+    return (
+      <p className="flex items-start gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-[13.5px] text-emerald-800" data-testid="mel-contato-ok">
+        <Check className="mt-0.5 size-4 shrink-0" /> Prontinho, {done}! A {ownerName} vai te chamar no WhatsApp para te ajudar. Obrigada pela confiança 💛
+      </p>
+    );
+  }
+  const field = "h-11 w-full rounded-full border border-line bg-ivory px-4 text-[14px] outline-none focus:border-champagne focus:ring-4 focus:ring-champagne/15";
+  return (
+    <form
+      className="space-y-2 rounded-2xl bg-white p-3 shadow-soft"
+      data-testid="mel-contato-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(null);
+        start(async () => {
+          const r = await melContactAction({ slug, name, phone, service: service || null, context, consent: consent as true });
+          if (r.ok) setDone(r.firstName);
+          else setError(r.error);
+        });
+      }}
+    >
+      <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
+        <PhoneCall className="size-4 text-gold" /> Quero que a {ownerName} me chame
+      </p>
+      <input className={field} placeholder="Seu nome" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Seu nome" required />
+      <input className={field} type="tel" inputMode="tel" autoComplete="tel" placeholder="WhatsApp com DDD" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="WhatsApp com DDD" required />
+      <select className={field} value={service} onChange={(e) => setService(e.target.value)} aria-label="Serviço de interesse">
+        <option value="">Serviço de interesse (opcional)</option>
+        {services.map((s) => (
+          <option key={s.id} value={s.name}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+      <label className="flex items-start gap-2 px-1 text-[12px] leading-snug text-muted">
+        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-4 accent-[#b68d40]" data-testid="mel-contato-consentimento" />
+        Autorizo o studio a me chamar no WhatsApp sobre este atendimento.
+      </label>
+      <button type="submit" disabled={pending || !consent} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gold-dark text-[14px] font-medium text-white disabled:opacity-50" data-testid="mel-contato-enviar">
+        {pending ? <Loader2 className="size-4 animate-spin" /> : null} Enviar
+      </button>
+      {error ? (
+        <p className="text-[12.5px] text-rose-600" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </form>
   );
 }
 

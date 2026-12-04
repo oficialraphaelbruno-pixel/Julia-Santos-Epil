@@ -23,7 +23,8 @@
     "test:e2e:permissoes": "node tests/e2e/permissions.mjs",
     "test:e2e:indicacoes": "node tests/e2e/referrals.mjs",
     "test:e2e:faq-mel": "node tests/e2e/faq-mel-emails.mjs",
-    "test:e2e:quiz": "node tests/e2e/quiz-pos.mjs"
+    "test:e2e:quiz": "node tests/e2e/quiz-pos.mjs",
+    "test:e2e:mel-agenda": "node tests/e2e/mel-agenda-followup.mjs"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

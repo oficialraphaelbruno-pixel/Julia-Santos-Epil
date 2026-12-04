@@ -530,6 +530,37 @@ end $$;
 reset role;
 select set_config('request.jwt.claims', '', true);
 
+-- ---------- Follow-up: pedidos de contato pela assistente ----------
+select set_config('request.jwt.claims', '', true);
+do $$
+declare v_id uuid; v_id2 uuid; v_r record;
+begin
+  v_id := public.create_assistant_lead('00000000-0000-0000-0000-00000000000a', 'Fernanda Lead', '5531955550001', 'Axilas', 'Tem horário sábado?');
+  v_id2 := public.create_assistant_lead('00000000-0000-0000-0000-00000000000a', 'Fernanda Lead', '5531955550001', null, null);
+  assert v_id = v_id2, 'pedido duplicado para o mesmo WhatsApp';
+  assert (select service_name = 'Axilas' and status = 'novo' from public.assistant_leads where id = v_id), 'pedido perdeu o serviço';
+  -- a pessoa agenda pelo site com o mesmo WhatsApp: pedido vira "agendou"
+  select * into v_r from public.create_online_booking_v4('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000c1',
+     ((select d from t_ctx) + 11 + time '10:00') at time zone 'America/Sao_Paulo', 'Fernanda Lead', '5531955550001', 'fernanda.lead@teste.local', false, null, 'hash-lead');
+  assert (select status = 'agendou' and booked_appointment_id = v_r.appointment_id from public.assistant_leads where id = v_id), 'pedido não virou agendou';
+  raise notice 'OK follow-up: pedido de contato sem duplicar e marcado como agendou quando a pessoa agenda';
+end $$;
+set local role anon;
+do $$
+begin
+  begin
+    perform 1 from public.assistant_leads limit 1;
+    raise exception 'FALHOU: visitante leu os pedidos de contato';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform public.create_assistant_lead('00000000-0000-0000-0000-00000000000a', 'Invasora', '5531955550009', null, null);
+    raise exception 'FALHOU: visitante criou pedido direto no banco';
+  exception when insufficient_privilege then null; end;
+  raise notice 'OK visitante não lê nem cria pedidos de contato direto no banco';
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+
 -- Auditoria registrou alterações críticas
 do $$
 begin

@@ -11,6 +11,11 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { formatLongDate, localToUtcIso, todayKey } from "@/lib/format";
 import { SITE_URL } from "@/lib/env";
+import { addDaysKey, formatDateKey, formatTime } from "@/lib/format";
+import { getAvailableDaysAction, getAvailableSlotsAction } from "@/app/agendar/actions";
+import { emailConfig, renderEmailHtml, sendEmail } from "@/lib/email";
+import { formatPhone } from "@/lib/phone";
+import { after } from "next/server";
 
 const inputSchema = z.object({
   slug: z.string().trim().min(1).max(60),
@@ -24,7 +29,7 @@ const inputSchema = z.object({
 export type MelResult = { ok: true; reply: MelReply } | { ok: false; error: string; reply?: MelReply };
 
 const OOPS: MelReply = {
-  answer: "Ai, tive um probleminha para responder agora 🙈 Pode tentar de novo daqui a pouquinho ou falar direto com a gente no WhatsApp?",
+  answer: "Desculpe, tive uma instabilidade para responder agora. Pode tentar de novo em instantes ou, se preferir, falar com a gente pelo WhatsApp 💛",
   answered: false,
   actions: ["whatsapp"],
 };
@@ -103,7 +108,7 @@ export async function askMelAction(input: z.input<typeof inputSchema>): Promise<
     return {
       ok: true,
       reply: {
-        answer: `Hoje eu já conversei com muita gente e estou descansando um pouquinho 🍯 Fala com a gente pelo WhatsApp que a ${business.name.split(" ")[0]} te responde, tá bom?`,
+        answer: `No momento não consigo continuar a conversa por aqui. Fale com a gente pelo WhatsApp que a ${business.name.split(" ")[0]} te atende com todo o cuidado 💛`,
         answered: false,
         actions: ["whatsapp"],
       },
@@ -186,4 +191,112 @@ export async function melReferralLinkAction(input: z.input<typeof referralSchema
   const link = await clientReferralLink(business.id, client.id, SITE_URL);
   if (!link) return { ok: false, error: "O programa de indicação não está ativo no momento." };
   return { ok: true, link, firstName: (client.full_name as string).split(" ")[0] };
+}
+
+// ---------------------------------------------------------------------
+// Ajuda no agendamento: próximos horários livres de verdade
+// ---------------------------------------------------------------------
+export interface MelAvailability {
+  serviceId: string;
+  serviceName: string;
+  days: { date: string; label: string; times: string[] }[];
+}
+
+export async function melAvailabilityAction(slug: string, serviceId: string): Promise<{ ok: true; data: MelAvailability } | { ok: false; error: string }> {
+  if (!z.uuid().safeParse(serviceId).success || !z.string().min(1).max(60).safeParse(slug).success) return { ok: false, error: "Serviço inválido." };
+  if (!(await checkRateLimit("mel-horarios", 20, 600))) return { ok: false, error: "Muitas consultas seguidas. Tente de novo em alguns minutos." };
+  const business = await getPublicBusiness(slug);
+  if (!business) return { ok: false, error: "Indisponível no momento." };
+  const { data: service } = await createServiceClient()
+    .from("services")
+    .select("id, name")
+    .eq("id", serviceId)
+    .eq("business_id", business.id)
+    .eq("status", "active")
+    .eq("show_online", true)
+    .maybeSingle();
+  if (!service) return { ok: false, error: "Serviço indisponível para agendamento online." };
+  const tz = business.timezone;
+  const today = todayKey(tz);
+  const days = (await getAvailableDaysAction(slug, serviceId, today, addDaysKey(today, 45))).sort().slice(0, 3);
+  const out: MelAvailability["days"] = [];
+  for (const d of days) {
+    const slots = await getAvailableSlotsAction(slug, serviceId, d);
+    const times = slots.map((s) => formatTime(s.start, tz)).slice(0, 6);
+    if (times.length) {
+      const label = formatDateKey(d, "EEEE, dd/MM");
+      out.push({ date: d, label: label.charAt(0).toUpperCase() + label.slice(1), times });
+    }
+  }
+  return { ok: true, data: { serviceId: service.id as string, serviceName: service.name as string, days: out } };
+}
+
+// ---------------------------------------------------------------------
+// Follow-up: pedido para o studio chamar no WhatsApp
+// ---------------------------------------------------------------------
+const contactSchema = z.object({
+  slug: z.string().trim().min(1).max(60),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Informe seu nome")
+    .max(80)
+    .regex(/^[\p{L}][\p{L} '.-]*$/u, "Use só letras no nome"),
+  phone: z.string().trim().min(8, "Informe seu WhatsApp").max(30),
+  service: z.string().trim().max(120).optional().nullable(),
+  context: z.string().max(600).optional().nullable(),
+  consent: z.literal(true, { message: "Marque a autorização para o studio te chamar" }),
+});
+
+export async function melContactAction(input: z.input<typeof contactSchema>): Promise<{ ok: true; firstName: string } | { ok: false; error: string; field?: string }> {
+  const p = contactSchema.safeParse(input);
+  if (!p.success) {
+    const issue = p.error.issues[0];
+    return { ok: false, error: issue?.message ?? "Confira os dados.", field: String(issue?.path[0] ?? "") };
+  }
+  const phone = normalizeBrazilPhone(p.data.phone);
+  if (!phone) return { ok: false, error: "Confira o número de WhatsApp (com DDD).", field: "phone" };
+  if (!(await checkRateLimit("mel-contato", 4, 600))) return { ok: false, error: "Recebemos seus pedidos. Tente de novo em alguns minutos." };
+  const business = await getPublicBusiness(p.data.slug);
+  if (!business) return { ok: false, error: "Indisponível no momento." };
+  const note = p.data.context ? maskPersonal(p.data.context) : null;
+  const { error } = await createServiceClient().rpc("create_assistant_lead", {
+    p_business_id: business.id,
+    p_name: p.data.name,
+    p_phone: phone,
+    p_service: p.data.service ?? null,
+    p_note: note,
+  });
+  if (error) return { ok: false, error: "Não foi possível registrar agora. Tente de novo ou fale pelo WhatsApp." };
+
+  // Aviso para a dona (se o e-mail estiver configurado)
+  const ownerEmail = business.email;
+  if (ownerEmail && emailConfig().configured) {
+    const lines = [`${p.data.name} pediu pela assistente para ser chamada no WhatsApp ${formatPhone(phone)}.`];
+    if (p.data.service) lines.push(`Serviço de interesse: ${p.data.service}`);
+    if (note) lines.push(`Última pergunta: “${note}”`);
+    after(async () => {
+      await sendEmail({
+        to: ownerEmail,
+        subject: `Novo pedido de contato pela assistente — ${p.data.name}`,
+        html: renderEmailHtml({
+          businessName: business.name,
+          logoUrl: business.logo_url,
+          title: "Novo pedido de contato pela assistente",
+          message: lines.join("\n\n"),
+          details: [
+            ["Nome", p.data.name],
+            ["WhatsApp", formatPhone(phone)],
+            ...(p.data.service ? ([["Serviço", p.data.service]] as [string, string][]) : []),
+          ],
+          ctaLabel: "Abrir o follow-up no painel",
+          ctaUrl: `${SITE_URL}/admin/follow-up`,
+          footer: business.name,
+        }),
+        text: `${lines.join("\n")}\n\nPainel: ${SITE_URL}/admin/follow-up`,
+        fromName: business.name,
+      }).catch(() => undefined);
+    });
+  }
+  return { ok: true, firstName: p.data.name.split(" ")[0] };
 }

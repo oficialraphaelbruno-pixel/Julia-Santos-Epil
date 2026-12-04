@@ -32,7 +32,7 @@ export function BusinessSite({
   services: PublicService[];
   categories: Category[];
   onlineEnabled: boolean;
-  assistant?: { name: string; welcome: string; services: string[]; referral: MelReferralInfo | null } | null;
+  assistant?: { name: string; welcome: string; services: { id: string; name: string }[]; referral: MelReferralInfo | null } | null;
 }) {
   const bookingHref = `/agendar/${business.slug}`;
   const address = businessAddress(business);
@@ -348,6 +348,7 @@ export function BusinessSite({
           welcome={assistant.welcome}
           services={assistant.services}
           referral={assistant.referral}
+          ownerName={business.name.split(" ")[0]}
           bookingHref={onlineEnabled ? bookingHref : null}
           whatsappHref={wa}
           instagramHref={business.instagram_url}

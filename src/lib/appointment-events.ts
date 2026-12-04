@@ -168,6 +168,11 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
   };
   const dedupe = (channel: string) => `${a.id}:${channel}:${event}:${a.starts_at}`;
   const manageUrl = opts.manageToken ? `${SITE_URL}/agendamento/${opts.manageToken}` : undefined;
+  // Depois do atendimento: link da página de pós-atendimento (cuidados, próxima sessão e indicação)
+  const postCareUrl =
+    key === "orientacoes_pos"
+      ? `${SITE_URL}/pos-atendimento?nome=${encodeURIComponent(a.client.full_name.split(" ")[0])}&servico=${encodeURIComponent(a.service_name.split(" + ")[0])}`
+      : undefined;
   const tz = a.business.timezone;
   const { data: bs } = await db
     .from("booking_settings")
@@ -230,15 +235,15 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
         ...(a.deposit_status === "aguardando" ? ([["Sinal (Pix)", formatMoney(a.deposit_cents)]] as [string, string][]) : []),
         ...(address ? ([["Endereço", address]] as [string, string][]) : []),
       ],
-      ctaLabel: manageUrl ? "Gerenciar meu agendamento" : undefined,
-      ctaUrl: manageUrl,
+      ctaLabel: postCareUrl ? "Ver cuidados e agendar a próxima sessão" : manageUrl ? "Gerenciar meu agendamento" : undefined,
+      ctaUrl: postCareUrl ?? manageUrl,
       footer: a.business.whatsapp_phone ? `${a.business.name} · WhatsApp ${formatPhone(a.business.whatsapp_phone)}` : a.business.name,
     });
     const r = await sendEmail({
       to: a.client.email,
       subject: `${SUBJECTS[key]} — ${a.business.name}`,
       html,
-      text: `${preCare ? `${text}\n\nOrientações para o seu atendimento:\n${preCare}` : text}${manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
+      text: `${preCare ? `${text}\n\nOrientações para o seu atendimento:\n${preCare}` : text}${postCareUrl ? `\n\nCuidados e próxima sessão: ${postCareUrl}` : manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
       replyTo: settings.email_reply_to ?? a.business.email,
       fromName: a.business.name,
     });

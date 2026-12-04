@@ -160,6 +160,7 @@ export default async function FaqPage() {
           welcome={assistant.welcome}
           services={assistant.services}
           referral={assistant.referral}
+          ownerName={business.name.split(" ")[0]}
           bookingHref={settings?.online_enabled ? bookingHref : null}
           whatsappHref={wa}
           instagramHref={business.instagram_url}

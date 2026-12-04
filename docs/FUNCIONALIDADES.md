@@ -114,3 +114,13 @@
 - **/pos-atendimento**: agradecimento (com `?nome=`), cuidados depois de cada serviço (o serviço de `?servico=` já aberto), botão para a próxima sessão, gerar link de indicação (WhatsApp + e-mail), Instagram e promoções (origem "pos"). Não aparece no Google.
 - **Painel → Links para enviar**: links do quiz (bio do Instagram, WhatsApp, geral) e do pós-atendimento, com copiar/enviar no WhatsApp; contagem dos últimos 30 dias por resultado e por origem. Na ficha da cliente: botão "Enviar pós-atendimento" com o nome e o último serviço.
 - Teste: `npm run test:e2e:quiz`.
+
+## Mel profissional: ajuda no agendamento e follow-up
+
+- **Tom**: acolhedor e profissional para todas as pessoas, sem apelidos (salvo orientação no painel), respostas curtas com próximo passo. Nova mensagem de boas-vindas padrão.
+- **Ver horários disponíveis** (menu e botão sugerido pela IA "horarios"): a pessoa escolhe o serviço e a Mel mostra os próximos 3 dias com horários livres de verdade; tocar num horário abre o agendamento já na etapa de dados (`/agendar/...?servico=&data=&hora=`); se o horário acabou de ser reservado, o agendamento avisa e mostra os outros.
+- **Pedido de contato** (menu "Falar com a Julia" e botão "contato"): nome, WhatsApp, serviço de interesse e autorização → `assistant_leads` + e-mail de aviso para o studio.
+- **Painel → Follow-up**: pedidos por situação (Novos, Contatados, Agendaram, Sem interesse), botão "Chamar no WhatsApp" com mensagem pronta (marca como contatado). Quando a pessoa agenda com o mesmo WhatsApp, o pedido vira "Agendou" sozinho (gatilho no banco).
+- **Quem volta**: a Mel lembra o primeiro nome e o último serviço consultado só no navegador da pessoa e oferece os horários desse serviço; "Não sou [nome]" apaga.
+- **Automático**: e-mail de cuidados pós (atendimento concluído) agora traz o link do pós-atendimento; lembrete de retorno por e-mail N dias depois do último atendimento (opcional, painel Follow-up), só para quem autorizou novidades e não tem outro horário, uma vez por atendimento (job diário).
+- Teste: `npm run test:e2e:mel-agenda`.

@@ -31,6 +31,7 @@ export interface FaqItem {
 }
 
 export interface FaqService {
+  id?: string;
   name: string;
   price_cents: number;
   duration_minutes: number;

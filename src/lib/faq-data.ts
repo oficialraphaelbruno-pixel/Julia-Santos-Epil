@@ -33,7 +33,7 @@ export const getFaqData = cache(async (businessId: string) => {
       .order("created_at"),
     db
       .from("services")
-      .select("name, price_cents, duration_minutes, description, pre_care_text, post_care_text")
+      .select("id, name, price_cents, duration_minutes, description, pre_care_text, post_care_text")
       .eq("business_id", businessId)
       .eq("status", "active")
       .eq("show_online", true)
@@ -86,5 +86,10 @@ export type PublicReferral = NonNullable<Awaited<ReturnType<typeof getFaqData>>[
 export async function getPublicAssistant(businessId: string) {
   const { assistant, services, referral } = await getFaqData(businessId);
   if (!assistant?.enabled || !openaiConfigured()) return null;
-  return { name: assistant.name, welcome: assistant.welcome_message, services: services.map((s) => s.name), referral };
+  return {
+    name: assistant.name,
+    welcome: assistant.welcome_message,
+    services: services.map((s) => ({ id: s.id ?? "", name: s.name })).filter((s) => s.id),
+    referral,
+  };
 }

@@ -192,7 +192,7 @@ await step("M1", "Mel pergunta o nome, chama a cliente pelo nome e dá os cuidad
   await p.screenshot({ path: "tests/e2e/screenshots/mel-aberta.png" });
   await p.getByTestId("mel-input").fill("oi, meu nome é raquel");
   await p.getByTestId("mel-send").click();
-  await p.getByText("Que alegria te conhecer, Raquel!").waitFor();
+  await p.getByText("Prazer, Raquel!").waitFor();
   await p.getByTestId("mel-menu-procedimento").click();
   await p.getByText("Qual procedimento você vai fazer, Raquel?").waitFor();
   await p.getByTestId("mel-servicos").getByRole("button", { name: `Virilha ${stamp}` }).click();
@@ -201,7 +201,7 @@ await step("M1", "Mel pergunta o nome, chama a cliente pelo nome e dá os cuidad
   await p.screenshot({ path: "tests/e2e/screenshots/mel-resposta.png" });
   const msgs = lastRequest.body.messages;
   const system = msgs[0].content;
-  for (const must of [`Antes ${stamp}`, `Depois ${stamp}`, "(31) 98888-7777", question, "Nunca invente", "A cliente se chama Raquel", "Posso te ajudar em algo mais?"]) {
+  for (const must of [`Antes ${stamp}`, `Depois ${stamp}`, "(31) 98888-7777", question, "Nunca invente", "A pessoa se chama Raquel", "Ajuda no agendamento", "\"horarios\""]) {
     if (!system.includes(must)) throw new Error(`instruções sem: ${must}`);
   }
   if (msgs[msgs.length - 1].content !== `Vou fazer Virilha ${stamp}. Quais são os cuidados antes e depois?`) throw new Error(`pergunta: ${msgs[msgs.length - 1].content}`);
@@ -345,7 +345,7 @@ await step("M6", "Limite diário protege o crédito da OpenAI", async () => {
   await p.getByTestId("mel-pular-nome").click();
   await p.getByTestId("mel-input").fill("Oi");
   await p.getByTestId("mel-send").click();
-  await p.getByText("estou descansando").waitFor();
+  await p.getByText("No momento não consigo continuar a conversa por aqui").waitFor();
   await p.close();
   if (lastRequest) throw new Error("chamou a OpenAI acima do limite");
   return "sem chamada à OpenAI";

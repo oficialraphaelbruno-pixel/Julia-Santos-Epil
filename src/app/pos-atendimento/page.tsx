@@ -138,6 +138,7 @@ export default async function PostCarePage({ searchParams }: { searchParams: Pro
           welcome={assistant.welcome}
           services={assistant.services}
           referral={assistant.referral}
+          ownerName={business.name.split(" ")[0]}
           bookingHref={bookingHref}
           whatsappHref={wa}
           instagramHref={business.instagram_url}

@@ -139,7 +139,7 @@ describe("Nome da visitante na Mel", () => {
   });
   it("o prompt usa o nome e controla a oferta de promoções", () => {
     const base = { name: "Mel", businessName: "Julia Santos Epil", ownerFirstName: "Julia", personality: null, avoidTopics: null, knowledge: "D", today: "hoje" };
-    expect(buildSystemPrompt({ ...base, visitorName: "Raquel" })).toContain("A cliente se chama Raquel");
+    expect(buildSystemPrompt({ ...base, visitorName: "Raquel" })).toContain("A pessoa se chama Raquel");
     expect(buildSystemPrompt({ ...base })).toContain("Depois de responder a segunda dúvida");
     expect(buildSystemPrompt({ ...base, subscribed: true })).toContain("já está inscrita");
     expect(buildSystemPrompt({ ...base, referralEnabled: true })).toContain('"indicar"');
@@ -178,5 +178,18 @@ describe("Quiz da pele (material do Lovable)", () => {
     expect(scoreQuiz([9, 0, 0, 0, 0, 0, 0, 0])).toBeNull();
     expect(cleanSource("Instagram")).toBe("instagram");
     expect(cleanSource("<script>")).toBeNull();
+  });
+});
+
+describe("Mel profissional", () => {
+  it("tom acolhedor sem apelidos, foco em agendamento e botões de horários e contato", () => {
+    const p = buildSystemPrompt({ name: "Mel", businessName: "Julia Santos Epil", ownerFirstName: "Julia", personality: null, avoidTopics: null, knowledge: "D", today: "hoje" });
+    expect(p).toContain("Não use apelidos");
+    expect(p).toContain("Trate todas as pessoas com o mesmo cuidado");
+    expect(p).toContain('"horarios"');
+    expect(p).toContain('"contato"');
+    expect(p).toContain("Nunca diga um horário ou dia específico por conta própria");
+    expect(p).not.toMatch(/ex\.: "flor"/);
+    expect(parseMelReply('{"resposta":"Veja os horários","respondeu":true,"acoes":["horarios","contato","x"]}')?.actions).toEqual(["horarios", "contato"]);
   });
 });

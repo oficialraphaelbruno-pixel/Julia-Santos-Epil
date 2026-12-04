@@ -51,6 +51,7 @@ export default async function QuizPage({ searchParams }: { searchParams: Promise
           welcome={assistant.welcome}
           services={assistant.services}
           referral={assistant.referral}
+          ownerName={business.name.split(" ")[0]}
           bookingHref={bookingHref}
           whatsappHref={wa}
           instagramHref={business.instagram_url}

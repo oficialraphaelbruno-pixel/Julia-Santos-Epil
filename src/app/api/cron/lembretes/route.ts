@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { notifyAppointment } from "@/lib/appointment-events";
 import { addDaysKey, localToUtcIso, todayKey } from "@/lib/format";
+import { sendReturnReminders } from "@/lib/followup";
 
 export const maxDuration = 60;
 
@@ -58,5 +59,9 @@ export async function GET(req: NextRequest) {
   }
   // Perguntas feitas à assistente ficam guardadas por no máximo 90 dias (Política de Privacidade).
   await db.from("assistant_logs").delete().lt("created_at", new Date(Date.now() - 90 * 864e5).toISOString());
-  return NextResponse.json({ ok: true, verificados: summary });
+  const retorno = await sendReturnReminders().catch((e) => {
+    console.error("[cron] lembrete de retorno:", e instanceof Error ? e.message : e);
+    return 0;
+  });
+  return NextResponse.json({ ok: true, verificados: { ...summary, retorno } });
 }
