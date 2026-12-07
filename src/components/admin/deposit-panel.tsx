@@ -25,6 +25,7 @@ export function DepositPanel({
   appointmentStatus,
   tz,
   overdue,
+  informedAt = null,
 }: {
   appointmentId: string;
   amountCents: number;
@@ -34,6 +35,7 @@ export function DepositPanel({
   appointmentStatus: string;
   tz: string;
   overdue: boolean;
+  informedAt?: string | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -59,6 +61,11 @@ export function DepositPanel({
         <p className={`mt-1 text-[13px] ${overdue ? "font-medium text-rose-700" : "text-muted"}`}>
           {overdue ? "Prazo vencido em " : "Prazo: "}
           {formatDateTime(dueAt, tz)}
+        </p>
+      ) : null}
+      {status === "aguardando" && informedAt ? (
+        <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200" data-testid="sinal-informado-admin">
+          A cliente informou que fez o Pix em {formatDateTime(informedAt, tz)}. Confira no banco e clique em “Sinal recebido”.
         </p>
       ) : null}
       {status === "pago" && paidAt ? <p className="mt-1 text-[13px] text-muted">Recebido em {formatDateTime(paidAt, tz)}</p> : null}

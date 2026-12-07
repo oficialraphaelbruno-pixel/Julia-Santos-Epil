@@ -4,6 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { afterAppointmentChange } from "@/lib/appointment-events";
+import { notifyAppointmentEvent } from "@/lib/admin-notify";
 import { checkSlotAgainstGoogle, filterSlotsByGoogle } from "@/lib/availability";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { getBookingByToken } from "@/lib/manage-booking";
@@ -59,7 +60,10 @@ export async function cancelByTokenAction(token: string, reason: string): Promis
   });
   if (error) return { ok: false, error: friendlyDbError(error.message) };
   const id = await idByToken(token);
-  if (id) after(() => afterAppointmentChange(id, "cancel"));
+  if (id) {
+    after(() => afterAppointmentChange(id, "cancel"));
+    after(() => notifyAppointmentEvent(id, "cancel").catch(() => undefined));
+  }
   revalidatePath(`/agendamento/${token}`);
   return { ok: true, message: "Agendamento cancelado." };
 }
@@ -79,7 +83,10 @@ export async function rescheduleByTokenAction(token: string, newStart: string): 
     p_new_start: newStart,
   });
   if (error) return { ok: false, error: friendlyDbError(error.message) };
-  if (booking) after(() => afterAppointmentChange(booking.id, "reschedule"));
+  if (booking) {
+    after(() => afterAppointmentChange(booking.id, "reschedule"));
+    after(() => notifyAppointmentEvent(booking.id, "reschedule").catch(() => undefined));
+  }
   revalidatePath(`/agendamento/${token}`);
   return { ok: true, message: "Agendamento reagendado." };
 }
@@ -87,4 +94,26 @@ export async function rescheduleByTokenAction(token: string, newStart: string): 
 async function idByToken(token: string) {
   const { data } = await createServiceClient().from("appointments").select("id").eq("manage_token_hash", hashToken(token)).maybeSingle();
   return data?.id as string | undefined;
+}
+
+/**
+ * A cliente avisa que já fez o Pix do sinal (pelo link pessoal do agendamento).
+ * Não confirma o pagamento: só registra o aviso e notifica o painel para a dona conferir.
+ */
+export async function informDepositPaidAction(token: string): Promise<ActionResult> {
+  if (!isValidTokenFormat(token)) return { ok: false, error: "Link inválido." };
+  if (!(await checkRateLimit("sinal-informado", 5, 600))) return { ok: false, error: "Muitas tentativas. Aguarde alguns minutos." };
+  const db = createServiceClient();
+  const { data: a } = await db
+    .from("appointments")
+    .select("id, deposit_status, deposit_informed_at, status")
+    .eq("manage_token_hash", hashToken(token))
+    .maybeSingle();
+  if (!a || !["pending", "confirmed"].includes(a.status as string)) return { ok: false, error: "Agendamento não encontrado." };
+  if (a.deposit_status !== "aguardando") return { ok: true, message: "O sinal deste agendamento já foi confirmado pelo studio." };
+  if (a.deposit_informed_at) return { ok: true, message: "Recebemos seu aviso. O studio vai conferir o Pix e confirmar seu horário." };
+  const { error } = await db.from("appointments").update({ deposit_informed_at: new Date().toISOString() }).eq("id", a.id).is("deposit_informed_at", null);
+  if (error) return { ok: false, error: "Não foi possível registrar agora. Tente de novo." };
+  after(() => notifyAppointmentEvent(a.id as string, "deposit_informed").catch(() => undefined));
+  return { ok: true, message: "Obrigada! Avisamos o studio. Assim que o Pix for conferido, seu horário fica confirmado 💛" };
 }

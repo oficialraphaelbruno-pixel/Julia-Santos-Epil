@@ -9,6 +9,7 @@ import { createServiceClient } from "@/lib/supabase/admin";
 import { getPublicBusiness } from "@/lib/public-data";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { newManageToken } from "@/lib/tokens";
+import { notifyAppointmentEvent } from "@/lib/admin-notify";
 import { friendlyDbError } from "@/lib/constants";
 import { clientBookingSchema, dateKeySchema, slugSchema } from "@/lib/schemas";
 import type { ActionResult } from "@/lib/action";
@@ -214,6 +215,7 @@ export async function createBookingAction(input: {
     status = "pending";
   }
   after(() => afterAppointmentChange(row.appointment_id, "booking", { manageToken: token }));
+  after(() => notifyAppointmentEvent(row.appointment_id, "booking").catch(() => undefined));
   const deposit =
     saved && saved.deposit_status === "aguardando" && settings
       ? await buildDepositInfo({

@@ -1,5 +1,7 @@
 "use client";
-import { Landmark, QrCode, Timer } from "lucide-react";
+import { useState, useTransition } from "react";
+import { BellRing, Check, Landmark, Loader2, QrCode, Timer } from "lucide-react";
+import { informDepositPaidAction } from "@/app/agendamento/actions";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Button } from "@/components/ui/button";
 import { WhatsAppIcon } from "@/components/site/icons";
@@ -14,11 +16,14 @@ export function DepositCard({
   tz,
   reference,
   whatsapp,
+  informToken = null,
 }: {
   deposit: DepositInfo;
   tz: string;
   reference: string;
   whatsapp: string | null;
+  /** Link pessoal do agendamento: permite avisar o studio que o Pix foi feito. */
+  informToken?: string | null;
 }) {
   const amount = formatMoney(deposit.amountCents);
   const keyLabel = PIX_KEY_TYPE_LABEL[deposit.keyType ?? ""] ?? "chave";
@@ -131,6 +136,7 @@ export function DepositCard({
         </div>
       </dl>
       {deposit.instructions ? <p className="mt-4 whitespace-pre-line text-[13px] text-ink/75">{deposit.instructions}</p> : null}
+      {informToken ? <InformDepositButton token={informToken} /> : null}
       {whatsapp ? (
         <Button asChild variant="whatsapp" className="mt-5 w-full">
           <a
@@ -141,6 +147,47 @@ export function DepositCard({
             <WhatsAppIcon /> Enviar comprovante pelo WhatsApp
           </a>
         </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** "Já fiz o Pix do sinal": avisa o studio (notificação no painel) para conferir e confirmar o horário. */
+function InformDepositButton({ token }: { token: string }) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  if (message) {
+    return (
+      <p className="mt-5 flex items-start gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-[13.5px] text-emerald-800" data-testid="sinal-informado">
+        <Check className="mt-0.5 size-4 shrink-0" /> {message}
+      </p>
+    );
+  }
+  return (
+    <div className="mt-5">
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        disabled={pending}
+        data-testid="informar-sinal"
+        onClick={() =>
+          start(async () => {
+            setError(null);
+            const r = await informDepositPaidAction(token);
+            if (r.ok) setMessage(r.message ?? "Recebemos seu aviso.");
+            else setError(r.error);
+          })
+        }
+      >
+        {pending ? <Loader2 className="animate-spin" /> : <BellRing />} Já fiz o Pix do sinal
+      </Button>
+      <p className="mt-1.5 text-center text-[12px] text-muted">Avisamos o studio na hora para conferir o pagamento.</p>
+      {error ? (
+        <p className="mt-1 text-center text-[12.5px] text-rose-600" role="alert">
+          {error}
+        </p>
       ) : null}
     </div>
   );

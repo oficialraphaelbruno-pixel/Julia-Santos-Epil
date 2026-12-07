@@ -255,7 +255,7 @@ export function BookingWizard(props: Props) {
 
         {result.deposit ? (
           <div className="mt-6">
-            <DepositCard deposit={result.deposit} tz={tz} reference={result.reference} whatsapp={business.whatsapp_phone} />
+            <DepositCard deposit={result.deposit} tz={tz} reference={result.reference} whatsapp={business.whatsapp_phone} informToken={result.token} />
           </div>
         ) : null}
 

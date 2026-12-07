@@ -19,6 +19,7 @@ import {
   HeartHandshake,
   HelpCircle,
   Link2,
+  Bell,
   Mail,
   MessageCircleHeart,
   Sparkles,
@@ -29,6 +30,7 @@ import { BrandLogo } from "@/components/site/brand-logo";
 import { logoutAction } from "@/app/admin/auth-actions";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/admin/theme-toggle";
+import { NotificationBell } from "@/components/admin/notification-bell";
 
 interface NavItem {
   href: string;
@@ -55,6 +57,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/emails", label: "E-mails (novidades)", short: "E-mails", icon: Mail },
   { href: "/admin/assistente", label: "FAQ e assistente Mel", short: "FAQ e Mel", icon: HelpCircle },
   { href: "/admin/follow-up", label: "Follow-up", short: "Follow-up", icon: MessageCircleHeart },
+  { href: "/admin/notificacoes", label: "Notificações", short: "Avisos", icon: Bell },
   { href: "/admin/links", label: "Links para enviar", short: "Links", icon: Link2 },
   { href: "/admin/integracoes", label: "Integrações", short: "Integrações", icon: Plug },
   { href: "/admin/configuracoes", label: "Configurações", short: "Config.", icon: Settings },
@@ -93,7 +96,10 @@ export function AdminSidebar({
         <Link href="/admin" aria-label="Painel">
           <BrandLogo src={logo} name={businessName} className="h-16 w-[100px]" priority />
         </Link>
-        <ThemeToggle initialDark={dark} compact />
+        <div className="flex items-center gap-1">
+          <NotificationBell />
+          <ThemeToggle initialDark={dark} compact />
+        </div>
       </div>
       <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Painel administrativo">
         {items.map((item) => {
@@ -154,6 +160,7 @@ export function AdminMobileNav({
         </Link>
         <div className="flex items-center gap-1">
           <span className="font-display text-[15px] text-ink/80">Studio Manager</span>
+          <NotificationBell align="right" />
           <ThemeToggle initialDark={dark} compact />
         </div>
       </header>

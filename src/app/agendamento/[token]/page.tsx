@@ -76,7 +76,7 @@ export default async function ManageBookingPage({ params }: { params: Promise<{ 
 
         {deposit ? (
           <div className="mt-4">
-            <DepositCard deposit={deposit} tz={tz} reference={b.reference_code} whatsapp={b.business.whatsapp_phone} />
+            <DepositCard deposit={deposit} tz={tz} reference={b.reference_code} whatsapp={b.business.whatsapp_phone} informToken={token} />
           </div>
         ) : null}
 

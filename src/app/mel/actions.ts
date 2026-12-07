@@ -16,6 +16,7 @@ import { getAvailableDaysAction, getAvailableSlotsAction } from "@/app/agendar/a
 import { emailConfig, renderEmailHtml, sendEmail } from "@/lib/email";
 import { formatPhone } from "@/lib/phone";
 import { after } from "next/server";
+import { notifyAdmins } from "@/lib/admin-notify";
 
 const inputSchema = z.object({
   slug: z.string().trim().min(1).max(60),
@@ -268,6 +269,15 @@ export async function melContactAction(input: z.input<typeof contactSchema>): Pr
     p_note: note,
   });
   if (error) return { ok: false, error: "Não foi possível registrar agora. Tente de novo ou fale pelo WhatsApp." };
+
+  after(() =>
+    notifyAdmins(business.id, {
+      kind: "lead",
+      title: "Pedido de contato pela Mel",
+      body: `${p.data.name} pediu para ser chamada no WhatsApp${p.data.service ? ` · interesse: ${p.data.service}` : ""}`,
+      url: "/admin/follow-up",
+    }).catch(() => undefined),
+  );
 
   // Aviso para a dona (se o e-mail estiver configurado)
   const ownerEmail = business.email;

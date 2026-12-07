@@ -561,6 +561,64 @@ end $$;
 reset role;
 select set_config('request.jwt.claims', '', true);
 
+-- ---------- Notificações do painel ----------
+insert into public.admin_notifications (business_id, kind, title, body, url)
+values ('00000000-0000-0000-0000-00000000000a', 'booking', 'Novo agendamento', 'Teste', '/admin/agenda');
+insert into public.push_subscriptions (business_id, user_id, endpoint, p256dh, auth)
+values ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000b1', 'https://push.exemplo/b1', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'aaaaaaaaaaaaaaaaaaaaaa');
+insert into public.app_secrets (key, value) values ('teste_segredo', 'x');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
+do $$
+begin
+  assert (select count(*) from public.admin_notifications) = 1, 'dona A deveria ver só o aviso da empresa A';
+  begin
+    insert into public.admin_notifications (business_id, kind, title, body, url) values ('00000000-0000-0000-0000-00000000000a', 'booking', 'Falso', 'x', '/admin');
+    raise exception 'FALHOU: usuária criou aviso direto no banco';
+  exception when insufficient_privilege then null; end;
+  insert into public.admin_notification_state (user_id, business_id, last_seen_at)
+  values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000000a', now());
+  begin
+    insert into public.admin_notification_state (user_id, business_id, last_seen_at)
+    values ('00000000-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-00000000000b', now());
+    raise exception 'FALHOU: usuária gravou estado de outra pessoa';
+  exception when insufficient_privilege then null; end;
+  insert into public.push_subscriptions (business_id, user_id, endpoint, p256dh, auth)
+  values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'https://push.exemplo/a1', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'aaaaaaaaaaaaaaaaaaaaaa');
+  begin
+    insert into public.push_subscriptions (business_id, user_id, endpoint, p256dh, auth)
+    values ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000a1', 'https://push.exemplo/a1-b', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 'aaaaaaaaaaaaaaaaaaaaaa');
+    raise exception 'FALHOU: usuária cadastrou aparelho em empresa de que não é membro';
+  exception when insufficient_privilege then null; end;
+  assert (select count(*) from public.push_subscriptions) = 1, 'dona A deveria ver só o próprio aparelho';
+  delete from public.push_subscriptions where endpoint = 'https://push.exemplo/b1';
+  begin
+    perform 1 from public.app_secrets;
+    raise exception 'FALHOU: usuária leu app_secrets';
+  exception when insufficient_privilege then null; end;
+  raise notice 'OK notificações: cada empresa vê os seus avisos, cada usuária só os próprios aparelhos, segredos fechados';
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+do $$
+begin
+  assert exists (select 1 from public.push_subscriptions where endpoint = 'https://push.exemplo/b1'), 'dona A apagou aparelho da dona B';
+end $$;
+set local role anon;
+do $$
+begin
+  begin
+    perform 1 from public.admin_notifications;
+    raise exception 'FALHOU: visitante leu avisos';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform 1 from public.push_subscriptions;
+    raise exception 'FALHOU: visitante leu aparelhos';
+  exception when insufficient_privilege then null; end;
+  raise notice 'OK visitante não acessa avisos nem aparelhos';
+end $$;
+reset role;
+
 -- Auditoria registrou alterações críticas
 do $$
 begin
