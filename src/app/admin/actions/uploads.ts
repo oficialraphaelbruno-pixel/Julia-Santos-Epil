@@ -11,7 +11,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 export async function uploadImageAction(formData: FormData): Promise<ActionResult<{ url: string }>> {
   try {
     const kind = String(formData.get("kind") ?? "imagem").replace(/[^a-z-]/g, "").slice(0, 20) || "imagem";
-    const ctx = await assertAdmin({ owner: true, area: kind === "servico" ? "servicos" : "site" });
+    const ctx = await assertAdmin({ owner: true, area: kind === "servico" ? "servicos" : kind === "sorteio" ? "sorteios" : "site" });
     const file = formData.get("file");
     if (!(file instanceof File)) return { ok: false, error: "Selecione uma imagem." };
     const ext = ALLOWED[file.type as keyof typeof ALLOWED];

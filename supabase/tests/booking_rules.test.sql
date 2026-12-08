@@ -619,6 +619,100 @@ begin
 end $$;
 reset role;
 
+-- ---------- Sorteios ----------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
+do $$
+declare v_g uuid; v_n int; v_r record; v_pos int[];
+begin
+  insert into public.giveaways (id, business_id, title, prize, winners_count)
+  values ('00000000-0000-0000-0000-00000000aa01', '00000000-0000-0000-0000-00000000000a', 'Sorteio de Natal', 'Uma sessão de buço', 2)
+  returning id into v_g;
+  insert into public.giveaway_participants (business_id, giveaway_id, name, contact, dedupe_key)
+  select '00000000-0000-0000-0000-00000000000a', v_g, 'Participante ' || i, '@p' || i, '@p' || i from generate_series(1, 5) i;
+  begin
+    insert into public.giveaway_participants (business_id, giveaway_id, name, contact, dedupe_key)
+    values ('00000000-0000-0000-0000-00000000000a', v_g, 'Repetida', '@p1', '@p1');
+    raise exception 'FALHOU: participante repetida entrou';
+  exception when unique_violation then null; end;
+  begin
+    perform * from public.draw_giveaway(v_g, 9);
+    raise exception 'FALHOU: sorteou mais do que o número de participantes';
+  exception when raise_exception then
+    if sqlerrm <> 'PARTICIPANTES_INSUFICIENTES' then raise; end if;
+  end;
+  select count(*) into v_n from public.draw_giveaway(v_g, 2);
+  assert v_n = 2, 'deveria sortear 2';
+  assert (select count(distinct participant_id) from public.giveaway_results where giveaway_id = v_g) = 2, 'ganhadoras repetidas';
+  assert (select bool_and(participants_count = 5 and length(list_hash) = 64) from public.giveaway_results where giveaway_id = v_g), 'sem registro de conferência';
+  assert (select list_hash from public.giveaway_results where giveaway_id = v_g limit 1) = public.giveaway_list_hash(v_g), 'código de conferência diferente';
+  begin
+    insert into public.giveaway_participants (business_id, giveaway_id, name, contact, dedupe_key)
+    values ('00000000-0000-0000-0000-00000000000a', v_g, 'Atrasada', '@atrasada', '@atrasada');
+    raise exception 'FALHOU: entrou participante depois do sorteio';
+  exception when insufficient_privilege then null; end;
+  delete from public.giveaway_participants where giveaway_id = v_g;
+  assert (select count(*) from public.giveaway_participants where giveaway_id = v_g) = 5, 'removeu participante depois do sorteio';
+  begin
+    insert into public.giveaway_results (business_id, giveaway_id, participant_id, position, participants_count, list_hash)
+    select business_id, giveaway_id, id, 99, 5, 'x' from public.giveaway_participants where giveaway_id = v_g limit 1;
+    raise exception 'FALHOU: escolheu ganhadora na mão';
+  exception when insufficient_privilege then null; end;
+  update public.giveaway_results set participant_id = participant_id where giveaway_id = v_g;
+  get diagnostics v_n = row_count;
+  assert v_n = 0, 'alterou resultado direto';
+  select id into v_r from public.giveaway_results where giveaway_id = v_g and position = 1;
+  perform public.disqualify_giveaway_result(v_r.id, 'Não respondeu em 48h');
+  select array_agg("position") into v_pos from public.draw_giveaway(v_g, 1);
+  assert v_pos = array[3], 'suplente deveria ser a 3ª sorteada';
+  assert (select status from public.giveaway_results where id = v_r.id) = 'desclassificada', 'não desclassificou';
+  raise notice 'OK sorteio: sem repetidas, lista travada após sortear, resultado só pela função, suplente após desclassificar';
+end $$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+do $$
+begin
+  assert (select count(*) from public.giveaways where id = '00000000-0000-0000-0000-00000000aa01') = 0, 'outra empresa viu o sorteio';
+  assert (select count(*) from public.giveaway_results) = 0, 'outra empresa viu resultados';
+  begin
+    perform * from public.draw_giveaway('00000000-0000-0000-0000-00000000aa01', 1);
+    raise exception 'FALHOU: outra empresa sorteou';
+  exception when insufficient_privilege then null; end;
+  raise notice 'OK sorteio isolado entre empresas';
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+update public.business_members set permissions = '{"sorteios": false}' where user_id = '00000000-0000-0000-0000-0000000000a1';
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
+do $$
+begin
+  begin
+    perform * from public.draw_giveaway('00000000-0000-0000-0000-00000000aa01', 1);
+    raise exception 'FALHOU: sorteou com a área bloqueada';
+  exception when insufficient_privilege then null; end;
+  raise notice 'OK área Sorteios bloqueada impede sortear';
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+update public.business_members set permissions = '{}' where user_id = '00000000-0000-0000-0000-0000000000a1';
+set local role anon;
+do $$
+begin
+  begin
+    perform 1 from public.giveaways;
+    raise exception 'FALHOU: visitante leu sorteios';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform * from public.draw_giveaway('00000000-0000-0000-0000-00000000aa01', 1);
+    raise exception 'FALHOU: visitante sorteou';
+  exception when insufficient_privilege then null; end;
+  raise notice 'OK visitante não acessa sorteios';
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+
 -- Auditoria registrou alterações críticas
 do $$
 begin

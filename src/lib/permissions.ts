@@ -5,6 +5,7 @@ export const AREAS = [
   { key: "ofertas", label: "Ofertas (order bump)", hint: "Criar e mudar preços das ofertas" },
   { key: "cupons", label: "Cupons", hint: "Criar, editar, ativar e remover cupons" },
   { key: "indicacoes", label: "Programa de indicação", hint: "Ativar o programa e definir os descontos de quem indica e da amiga" },
+  { key: "sorteios", label: "Sorteios", hint: "Criar sorteios, participantes, textos com IA e sortear" },
   { key: "assistente", label: "FAQ e assistente Mel", hint: "Perguntas frequentes e configurações da assistente virtual" },
   { key: "horarios", label: "Horários de funcionamento", hint: "Expediente e dias especiais/feriados (bloquear um horário continua liberado)" },
   { key: "agendamento", label: "Regras do agendamento online", hint: "Sinal, Pix, prazos e política de cancelamento" },
