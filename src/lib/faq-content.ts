@@ -40,6 +40,15 @@ export interface FaqService {
   post_care_text: string | null;
 }
 
+/** Como os descontos funcionam no site (fatos do sistema, sem valores inventados). */
+export const DISCOUNT_FACTS = [
+  "- Os cupons e descontos do studio são enviados por e-mail para quem se inscreve para receber as novidades, e às vezes chegam por um link de divulgação.",
+  "- Para usar um cupom: ao agendar pelo site, na revisão, preencha “Tem um cupom de desconto?” com o código. O desconto aparece antes de confirmar.",
+  "- Quem abre um link de cupom já chega com o desconto aplicado no agendamento.",
+  "- Cada cupom tem regras próprias (validade, procedimentos, valor mínimo e, em geral, uso uma vez por cliente). Se o cupom não valer, o site avisa na hora.",
+  "- Vale um cupom por agendamento.",
+];
+
 export interface FaqSettings {
   online_enabled: boolean;
   deposit_enabled: boolean;
@@ -55,6 +64,8 @@ export interface FaqSettings {
   cancel_min_hours: number;
   allow_client_reschedule: boolean;
   reschedule_min_hours: number;
+  /** "infinitepay": sinal por Pix ou cartão com confirmação automática. */
+  deposit_provider?: string | null;
 }
 
 export interface FaqBusiness extends AddressFields {
@@ -85,9 +96,13 @@ export function autoAnswers(business: FaqBusiness, settings: FaqSettings | null)
   if (settings) {
     if (settings.deposit_enabled) {
       const parts = [
-        `Para garantir o seu horário, é pedido um sinal de ${settings.deposit_percent}% do valor do procedimento, pago por Pix.`,
+        settings.deposit_provider === "infinitepay"
+          ? `Para garantir o seu horário, é pedido um sinal de ${settings.deposit_percent}% do valor do procedimento, pago por Pix ou cartão de crédito.`
+          : `Para garantir o seu horário, é pedido um sinal de ${settings.deposit_percent}% do valor do procedimento, pago por Pix.`,
         `Depois de agendar, o horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o pagamento do sinal.`,
-        "O sinal faz parte do valor do atendimento. A chave Pix e os dados para pagamento aparecem no final do agendamento e no e-mail de confirmação.",
+        settings.deposit_provider === "infinitepay"
+          ? "O sinal faz parte do valor do atendimento. No final do agendamento aparece o botão “Pagar sinal agora”: o pagamento é feito em ambiente seguro da InfinitePay e o horário é confirmado automaticamente, sem precisar enviar comprovante."
+          : "O sinal faz parte do valor do atendimento. A chave Pix e os dados para pagamento aparecem no final do agendamento e no e-mail de confirmação.",
       ];
       if (settings.deposit_instructions?.trim()) parts.push(settings.deposit_instructions.trim());
       out.push({ id: "auto-sinal", category: "pagamento", question: "Como funciona o pagamento do sinal?", answer: parts.join("\n\n"), source: "Agendamento Online" });
@@ -192,7 +207,7 @@ export function assistantKnowledge(input: {
   if (settings) {
     lines.push("\n# Pagamento e sinal");
     if (settings.deposit_enabled) {
-      lines.push(`Sinal de ${settings.deposit_percent}% do valor do procedimento, por Pix. O horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o sinal. O sinal faz parte do valor do atendimento.`);
+      lines.push(`Sinal de ${settings.deposit_percent}% do valor do procedimento, ${settings.deposit_provider === "infinitepay" ? "por Pix ou cartão de crédito pelo botão “Pagar sinal agora” (InfinitePay, confirmação automática, sem comprovante)" : "por Pix"}. O horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o sinal. O sinal faz parte do valor do atendimento.`);
       if (settings.pix_key) {
         const type = PIX_KEY_TYPE_LABEL[settings.pix_key_type ?? ""] ?? "Pix";
         lines.push(`Chave Pix (${type}): ${formatPixKey(settings.pix_key, settings.pix_key_type)}`);
@@ -214,6 +229,7 @@ export function assistantKnowledge(input: {
     lines.push("\n# Perguntas frequentes (respostas do studio)");
     for (const f of published) lines.push(`P: ${f.question.trim()}\nR: ${f.answer.trim()}`);
   }
+  lines.push(`\n# Descontos e cupons\n${DISCOUNT_FACTS.join("\n")}\nNunca informe nem invente códigos de cupom: você não sabe quais estão ativos. Se a pessoa pedir desconto, explique com carinho como funciona e ofereça o botão "novidades" para receber os cupons por e-mail.`);
   if (input.referral) {
     const r = input.referral;
     lines.push("\n# Programa de indicação");

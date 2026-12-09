@@ -150,6 +150,21 @@ export function MelWidget({
   }, [open]);
 
   const push = (...m: Msg[]) => setMsgs((prev) => [...prev, ...m]);
+  const discountInterest = msgs.some((m) => m.role === "user" && /descont|cupo|cupom|promo/i.test(m.content));
+
+  // Outras partes do site podem abrir a Mel já com uma pergunta (ex.: "Quero saber sobre desconto" no FAQ).
+  const [queued, setQueued] = useState<string | null>(null);
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      const q = (e as CustomEvent<{ question?: string }>).detail?.question?.trim();
+      setOpen(true);
+      if (!q) return;
+      setSkippedName((s) => s || !visitorName);
+      setQueued(q.slice(0, 300));
+    };
+    window.addEventListener("mel:ask", onAsk);
+    return () => window.removeEventListener("mel:ask", onAsk);
+  }, [visitorName]);
   const greetName = visitorName ? `, ${visitorName}` : "";
   const lastUserQuestion = [...msgs].reverse().find((m) => m.role === "user" && !m.local)?.content ?? null;
 
@@ -238,6 +253,14 @@ export function MelWidget({
     else ask(text);
   }
 
+  useEffect(() => {
+    if (!queued || needsName || pending) return;
+    /* eslint-disable-next-line react-hooks/set-state-in-effect -- envia a pergunta pedida por outra parte do site */
+    setQueued(null);
+    ask(queued);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, needsName, pending]);
+
   const askBookingService = () =>
     push({ role: "assistant", content: `Claro${greetName}! Para qual procedimento você quer ver os horários?`, local: true, kind: "bookingServices" });
   const askContact = () =>
@@ -263,6 +286,7 @@ export function MelWidget({
     },
     { label: "Já tenho agendamento", testId: "mel-menu-agendamento", run: () => ask("Já tenho um agendamento e queria mais informações.") },
     { label: "Pagamento e sinal", testId: "mel-menu-pagamento", run: () => ask("Como funciona o pagamento e o sinal?") },
+    { label: "Descontos e cupons 🏷️", testId: "mel-menu-desconto", run: () => ask("Quero saber sobre descontos e cupons. Como funciona?") },
     { label: `Falar com a ${ownerName}`, testId: "mel-menu-contato", run: askContact },
     ...(referral
       ? [
@@ -477,6 +501,7 @@ export function MelWidget({
                               instagramHref={instagramHref}
                               instagramHandle={instagramHandle}
                               subscribed={subscribed}
+                              discountInterest={discountInterest}
                               onSubscribed={() => setSubscribed(true)}
                             />
                           );
@@ -707,6 +732,7 @@ function ActionButton({
   instagramHref,
   instagramHandle,
   subscribed,
+  discountInterest = false,
   onSubscribed,
 }: {
   action: MelAction;
@@ -717,6 +743,7 @@ function ActionButton({
   instagramHref: string | null;
   instagramHandle: string | null;
   subscribed: boolean;
+  discountInterest?: boolean;
   onSubscribed: () => void;
 }) {
   const base = "inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium transition";
@@ -748,12 +775,22 @@ function ActionButton({
       </a>
     );
   }
-  if (action === "novidades") return <NovidadesBox slug={slug} subscribed={subscribed} onSubscribed={onSubscribed} />;
+  if (action === "novidades") return <NovidadesBox slug={slug} subscribed={subscribed} discountInterest={discountInterest} onSubscribed={onSubscribed} />;
   return null;
 }
 
 /** Caixa de e-mail dentro do chat. Some só se a pessoa já estava inscrita quando a caixa apareceu. */
-function NovidadesBox({ slug, subscribed, onSubscribed }: { slug: string; subscribed: boolean; onSubscribed: () => void }) {
+function NovidadesBox({
+  slug,
+  subscribed,
+  discountInterest,
+  onSubscribed,
+}: {
+  slug: string;
+  subscribed: boolean;
+  discountInterest: boolean;
+  onSubscribed: () => void;
+}) {
   const [alreadySubscribed] = useState(subscribed);
   if (alreadySubscribed) return null;
   return (
@@ -761,7 +798,8 @@ function NovidadesBox({ slug, subscribed, onSubscribed }: { slug: string; subscr
       <p className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-ink">
         <Gift className="size-4 text-gold" /> Promoções, descontos e cupons no seu e-mail
       </p>
-      <NewsletterForm slug={slug} source="assistente" compact onDone={onSubscribed} />
+      {/* quem perguntou sobre desconto/cupom recebe a etiqueta "Quer saber de descontos" */}
+      <NewsletterForm slug={slug} source="assistente" interest={discountInterest ? "desconto" : undefined} compact onDone={onSubscribed} />
     </div>
   );
 }

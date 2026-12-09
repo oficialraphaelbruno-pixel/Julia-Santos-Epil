@@ -102,8 +102,8 @@ describe("Conhecimento e instruções da assistente", () => {
 });
 
 describe("Lista de e-mails", () => {
-  const base: EmailContact = { email: "ana@x.com", name: "Ana Paula Souza", clientId: "c1", subscriberId: null, origins: ["agendamento"], status: "atendida", lastVisit: "2026-01-10T12:00:00Z", birthday: "1990-12-05", services: ["Axilas"], since: "2026-01-01" };
-  const rows: EmailContact[] = [base, { ...base, email: "bia@x.com", name: null, clientId: null, origins: ["site"], status: "nunca", lastVisit: null, birthday: null, services: [] }];
+  const base: EmailContact = { email: "ana@x.com", name: "Ana Paula Souza", clientId: "c1", subscriberId: null, origins: ["agendamento"], interests: [], status: "atendida", lastVisit: "2026-01-10T12:00:00Z", birthday: "1990-12-05", services: ["Axilas"], since: "2026-01-01" };
+  const rows: EmailContact[] = [base, { ...base, email: "bia@x.com", name: null, clientId: null, origins: ["site"], interests: ["desconto"], status: "nunca", lastVisit: null, birthday: null, services: [] }];
   const now = Date.parse("2026-11-26T12:00:00Z");
   it("filtra por origem, situação, serviço, sumidas e aniversário", () => {
     expect(filterContacts(rows, { origem: "site" }, now).map((r) => r.email)).toEqual(["bia@x.com"]);
@@ -112,10 +112,12 @@ describe("Lista de e-mails", () => {
     expect(filterContacts(rows, { inativas: "1" }, now)).toHaveLength(1);
     expect(filterContacts(rows, { aniversario: "12" }, now)).toHaveLength(1);
     expect(filterContacts(rows, { q: "BIA" }, now)).toHaveLength(1);
+    expect(filterContacts(rows, { interesse: "desconto" }, now).map((r) => r.email)).toEqual(["bia@x.com"]);
+    expect(filterContacts(rows, { interesse: "todos" }, now)).toHaveLength(2);
   });
   it("CSV no formato do Resend", () => {
     const csv = contactsToResendCsv(rows);
-    expect(csv.split("\n")[0]).toBe("email,first_name,last_name,origem,situacao");
+    expect(csv.split("\n")[0]).toBe("email,first_name,last_name,origem,situacao,interesse");
     expect(csv).toContain("ana@x.com,Ana,Paula Souza,Agendamento,Já foi atendida");
   });
 });

@@ -9,12 +9,12 @@ import { EmptyState } from "@/components/ui/empty";
 import { Input, Select } from "@/components/ui/input";
 import { requireAdmin } from "@/lib/auth";
 import { formatDate, nowMs } from "@/lib/format";
-import { filterContacts, loadEmailContacts, ORIGIN_LABEL, STATUS_LABEL, type EmailFilters } from "@/lib/email-list";
+import { filterContacts, INTEREST_LABEL, loadEmailContacts, ORIGIN_LABEL, STATUS_LABEL, type EmailFilters } from "@/lib/email-list";
 
 export const metadata: Metadata = { title: "E-mails (novidades)" };
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-const KEYS = ["q", "origem", "situacao", "servico", "inativas", "aniversario"] as const;
+const KEYS = ["q", "origem", "situacao", "servico", "inativas", "aniversario", "interesse"] as const;
 
 export default async function EmailsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await requireAdmin();
@@ -68,6 +68,14 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
           {MONTHS.map((m, i) => (
             <option key={m} value={String(i + 1)}>
               Aniversário em {m}
+            </option>
+          ))}
+        </Select>
+        <Select name="interesse" defaultValue={filters.interesse ?? "todos"} aria-label="Etiqueta" data-testid="filtro-interesse">
+          <option value="todos">Qualquer etiqueta</option>
+          {Object.entries(INTEREST_LABEL).map(([k, v]) => (
+            <option key={k} value={k}>
+              🏷️ {v}
             </option>
           ))}
         </Select>
@@ -128,6 +136,11 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
                   <span className="font-normal text-ink/70">· {r.email}</span>
                 </p>
                 <p className="mt-0.5 text-[12.5px] text-muted">
+                  {r.interests.map((t) => (
+                    <span key={t} className="mr-1.5 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11.5px] font-medium text-amber-900" data-testid="tag-interesse">
+                      🏷️ {INTEREST_LABEL[t]}
+                    </span>
+                  ))}
                   {r.origins.map((o) => ORIGIN_LABEL[o]).join(" / ")} · {STATUS_LABEL[r.status]}
                   {r.lastVisit ? ` · última visita ${formatDate(r.lastVisit, tz)}` : ""} · desde {formatDate(r.since, tz)}
                 </p>

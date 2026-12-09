@@ -29,7 +29,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ tipo: st
     const sp = new URL(req.url).searchParams;
     const rows = filterContacts(
       await loadEmailContacts(ctx.supabase, ctx.business.id),
-      Object.fromEntries(["q", "origem", "situacao", "servico", "inativas", "aniversario"].map((k) => [k, sp.get(k) ?? undefined])),
+      Object.fromEntries(["q", "origem", "situacao", "servico", "inativas", "aniversario", "interesse"].map((k) => [k, sp.get(k) ?? undefined])),
       Date.now(),
     );
     return new NextResponse(contactsToResendCsv(rows), {

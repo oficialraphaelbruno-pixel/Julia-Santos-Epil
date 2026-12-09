@@ -42,7 +42,7 @@ export const getFaqData = cache(async (businessId: string) => {
     db
       .from("booking_settings")
       .select(
-        "online_enabled, deposit_enabled, deposit_percent, deposit_deadline_hours, pix_key, pix_key_type, pix_holder_name, pix_bank, deposit_instructions, cancellation_policy, allow_client_cancel, cancel_min_hours, allow_client_reschedule, reschedule_min_hours",
+        "online_enabled, deposit_enabled, deposit_percent, deposit_deadline_hours, pix_key, pix_key_type, pix_holder_name, pix_bank, deposit_instructions, cancellation_policy, allow_client_cancel, cancel_min_hours, allow_client_reschedule, reschedule_min_hours, deposit_provider",
       )
       .eq("business_id", businessId)
       .maybeSingle(),

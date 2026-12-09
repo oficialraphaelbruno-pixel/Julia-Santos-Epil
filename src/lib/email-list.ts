@@ -23,12 +23,16 @@ export const STATUS_LABEL: Record<EmailStatus, string> = {
   nunca: "Nunca agendou",
 };
 
+export type EmailInterest = "desconto";
+export const INTEREST_LABEL: Record<EmailInterest, string> = { desconto: "Quer saber de descontos" };
+
 export interface EmailContact {
   email: string;
   name: string | null;
   clientId: string | null;
   subscriberId: string | null;
   origins: EmailOrigin[];
+  interests: EmailInterest[];
   status: EmailStatus;
   lastVisit: string | null;
   birthday: string | null;
@@ -43,6 +47,7 @@ export interface EmailFilters {
   servico?: string;
   inativas?: string;
   aniversario?: string;
+  interesse?: string;
 }
 
 interface ClientRow {
@@ -66,7 +71,7 @@ export async function loadEmailContacts(db: SupabaseClient, businessId: string):
       .eq("business_id", businessId)
       .not("email", "is", null)
       .limit(20000),
-    db.from("newsletter_subscribers").select("id, email, source, consent_at").eq("business_id", businessId).is("unsubscribed_at", null).limit(20000),
+    db.from("newsletter_subscribers").select("id, email, source, consent_at, interests").eq("business_id", businessId).is("unsubscribed_at", null).limit(20000),
     db.from("appointments").select("client_id, service_name, status").eq("business_id", businessId).neq("status", "cancelled").limit(50000),
   ]);
 
@@ -93,6 +98,7 @@ export async function loadEmailContacts(db: SupabaseClient, businessId: string):
       clientId: c?.id ?? null,
       subscriberId: null,
       origins: [],
+      interests: [],
       status: c && c.completed_count > 0 ? "atendida" : info?.booked ? "agendada" : "nunca",
       lastVisit: c?.last_visit ?? null,
       birthday: c?.birthday ?? null,
@@ -107,11 +113,12 @@ export async function loadEmailContacts(db: SupabaseClient, businessId: string):
     row.origins.push("agendamento");
     out.set(email, row);
   }
-  for (const s of (subs ?? []) as { id: string; email: string; source: EmailOrigin; consent_at: string }[]) {
+  for (const s of (subs ?? []) as { id: string; email: string; source: EmailOrigin; consent_at: string; interests: EmailInterest[] | null }[]) {
     const email = s.email.trim().toLowerCase();
     const row = out.get(email) ?? base(email, clientByEmail.get(email), s.consent_at);
     row.subscriberId = s.id;
     if (!row.origins.includes(s.source)) row.origins.push(s.source);
+    for (const t of s.interests ?? []) if (!row.interests.includes(t)) row.interests.push(t);
     if (s.consent_at > row.since) row.since = s.consent_at;
     out.set(email, row);
   }
@@ -127,6 +134,7 @@ export function filterContacts(rows: EmailContact[], f: EmailFilters, nowMs: num
     if (f.situacao && f.situacao !== "todas" && r.status !== f.situacao) return false;
     if (f.servico && !r.services.includes(f.servico)) return false;
     if (f.inativas === "1" && (!r.lastVisit || nowMs - new Date(r.lastVisit).getTime() < 90 * 864e5)) return false;
+    if (f.interesse && f.interesse !== "todos" && !r.interests.includes(f.interesse as EmailInterest)) return false;
     if (month && (!r.birthday || Number(r.birthday.slice(5, 7)) !== month)) return false;
     return true;
   });
@@ -139,11 +147,11 @@ export function contactsToResendCsv(rows: EmailContact[]) {
     if (/^[=+\-@]/.test(s)) s = `'${s}`;
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const lines = [["email", "first_name", "last_name", "origem", "situacao"].join(",")];
+  const lines = [["email", "first_name", "last_name", "origem", "situacao", "interesse"].join(",")];
   for (const r of rows) {
     const [first, ...rest] = (r.name ?? "").trim().split(/\s+/);
     lines.push(
-      [r.email, first ?? "", rest.join(" "), r.origins.map((o) => ORIGIN_LABEL[o]).join(" / "), STATUS_LABEL[r.status]].map(esc).join(","),
+      [r.email, first ?? "", rest.join(" "), r.origins.map((o) => ORIGIN_LABEL[o]).join(" / "), STATUS_LABEL[r.status], r.interests.map((t) => INTEREST_LABEL[t]).join(" / ")].map(esc).join(","),
     );
   }
   return lines.join("\n") + "\n";

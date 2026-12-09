@@ -7,11 +7,12 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { NewsletterForm } from "@/components/site/newsletter-form";
 import { MelWidget } from "@/components/site/mel-widget";
+import { DiscountExplainer } from "@/components/site/discount-explainer";
 import { Button } from "@/components/ui/button";
 import { DEFAULT_BUSINESS_SLUG } from "@/lib/env";
 import { getPublicBusiness } from "@/lib/public-data";
 import { getFaqData, getPublicAssistant } from "@/lib/faq-data";
-import { autoAnswers, careByService, FAQ_CATEGORIES, instagramHandle, type FaqCategory } from "@/lib/faq-content";
+import { autoAnswers, careByService, DISCOUNT_FACTS, FAQ_CATEGORIES, instagramHandle, type FaqCategory } from "@/lib/faq-content";
 import { whatsappLink } from "@/lib/whatsapp";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ function Item({ q, a, testId }: { q: string; a: string; testId?: string }) {
 export default async function FaqPage() {
   const business = await getPublicBusiness(DEFAULT_BUSINESS_SLUG);
   if (!business) notFound();
-  const [{ faq, services, settings }, assistant] = await Promise.all([getFaqData(business.id), getPublicAssistant(business.id)]);
+  const [{ faq, services, settings, referral }, assistant] = await Promise.all([getFaqData(business.id), getPublicAssistant(business.id)]);
   const auto = autoAnswers(business, settings);
   const pre = careByService(services, "pre");
   const pos = careByService(services, "pos");
@@ -67,6 +68,14 @@ export default async function FaqPage() {
         <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted">
           Cuidados antes e depois da epilação, pagamento, sinal e agendamento: reunimos aqui as respostas para as dúvidas mais comuns.
         </p>
+
+        <DiscountExplainer
+          slug={business.slug}
+          facts={DISCOUNT_FACTS}
+          referral={referral}
+          melAvailable={Boolean(assistant)}
+          bookingHref={settings?.online_enabled ? bookingHref : null}
+        />
 
         {sections.length > 1 ? (
           <nav className="mt-8 flex flex-wrap gap-2" aria-label="Assuntos">

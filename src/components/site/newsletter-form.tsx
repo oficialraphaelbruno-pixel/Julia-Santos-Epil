@@ -9,12 +9,15 @@ import { cn } from "@/lib/utils";
 export function NewsletterForm({
   slug,
   source,
+  interest,
   compact = false,
   className,
   onDone,
 }: {
   slug: string;
   source: "site" | "faq" | "assistente" | "quiz" | "pos";
+  /** Etiqueta de interesse gravada junto com o e-mail (ex.: "desconto"). */
+  interest?: "desconto";
   compact?: boolean;
   className?: string;
   onDone?: () => void;
@@ -29,7 +32,7 @@ export function NewsletterForm({
   function send(value: string, confirmed = false) {
     setError(null);
     start(async () => {
-      const r = await subscribeNewsletterAction({ slug, email: value, source, website }, confirmed);
+      const r = await subscribeNewsletterAction({ slug, email: value, source, website, interest }, confirmed);
       if (r.ok) {
         setDone(r.message);
         setSuggestion(null);
