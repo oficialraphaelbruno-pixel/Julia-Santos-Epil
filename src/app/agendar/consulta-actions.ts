@@ -6,6 +6,7 @@ import { getPublicBookingData, getPublicBusiness } from "@/lib/public-data";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { normalizeBrazilPhone } from "@/lib/phone";
 import { buildDepositInfo, type DepositInfo } from "@/lib/pix-server";
+import { getDepositCheckoutUrl } from "@/lib/infinitepay";
 import { slugSchema } from "@/lib/schemas";
 import type { ActionResult } from "@/lib/action";
 import type { AppointmentStatus } from "@/lib/constants";
@@ -71,7 +72,7 @@ export async function lookupBookingsAction(slug: string, contact: string, fullNa
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { data: appts } = await db
     .from("appointments")
-    .select("reference_code, service_name, starts_at, ends_at, status, price_cents, discount_cents, coupon_code, deposit_status, deposit_cents, deposit_due_at")
+    .select("id, reference_code, service_name, starts_at, ends_at, status, price_cents, discount_cents, coupon_code, deposit_status, deposit_cents, deposit_due_at")
     .eq("client_id", client.id)
     .gte("starts_at", since)
     .order("starts_at")
@@ -82,6 +83,18 @@ export async function lookupBookingsAction(slug: string, contact: string, fullNa
   const result: FoundBooking[] = [];
   for (const a of appts) {
     const active = a.status === "pending" || a.status === "confirmed";
+    const deposit =
+      active && a.deposit_status === "aguardando" && settings
+        ? await buildDepositInfo({
+            amountCents: a.deposit_cents,
+            status: a.deposit_status,
+            dueAt: a.deposit_due_at,
+            reference: a.reference_code,
+            settings,
+            fallbackCity: business.address_city,
+          })
+        : null;
+    if (deposit) deposit.checkoutUrl = await getDepositCheckoutUrl(a.id);
     result.push({
       reference: a.reference_code,
       serviceName: a.service_name,
@@ -92,17 +105,7 @@ export async function lookupBookingsAction(slug: string, contact: string, fullNa
       discountCents: a.discount_cents ?? 0,
       couponCode: a.coupon_code,
       depositStatus: a.deposit_status,
-      deposit:
-        active && a.deposit_status === "aguardando" && settings
-          ? await buildDepositInfo({
-              amountCents: a.deposit_cents,
-              status: a.deposit_status,
-              dueAt: a.deposit_due_at,
-              reference: a.reference_code,
-              settings,
-              fallbackCity: business.address_city,
-            })
-          : null,
+      deposit,
     });
   }
   return { ok: true, data: result };

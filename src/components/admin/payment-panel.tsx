@@ -7,7 +7,8 @@ import { deletePaymentAction, registerPaymentAction } from "@/app/admin/actions/
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/constants";
-import { centsToInput, formatDateTime, formatMoney } from "@/lib/format";
+import { centsToInput, formatDateTime, formatMoney, parseMoneyToCents } from "@/lib/format";
+import { BRAND_LABEL, TAP_BRANDS, feeCents, findRate, formatRate, type CardBrand, type CardFeeRate } from "@/lib/card-fees";
 
 export interface PaymentRow {
   id: string;
@@ -16,6 +17,10 @@ export interface PaymentRow {
   discount_cents: number;
   paid_at: string;
   kind: "pagamento" | "estorno";
+  fee_cents?: number;
+  card_channel?: "link" | "tap" | null;
+  card_brand?: CardBrand | null;
+  installments?: number | null;
 }
 
 export function PaymentPanel({
@@ -24,19 +29,35 @@ export function PaymentPanel({
   payments,
   tz,
   isOwner,
+  feeRates = [],
 }: {
   appointmentId: string;
   priceCents: number;
   payments: PaymentRow[];
   tz: string;
   isOwner: boolean;
+  feeRates?: CardFeeRate[];
 }) {
   const router = useRouter();
   const paid = payments.reduce((s, p) => s + (p.kind === "pagamento" ? p.amount_cents : -p.amount_cents), 0);
   const discount = payments.reduce((s, p) => s + p.discount_cents, 0);
   const remaining = Math.max(0, priceCents - paid - discount);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ amount: centsToInput(remaining), discount: "", method: "pix" as PaymentMethod });
+  const [form, setForm] = useState({
+    amount: centsToInput(remaining),
+    discount: "",
+    method: "pix" as PaymentMethod,
+    cardChannel: "tap" as "link" | "tap",
+    cardBrand: "visa" as Exclude<CardBrand, "todas">,
+    installments: 1,
+  });
+  const isCard = form.method === "cartao_credito" || form.method === "cartao_debito";
+  const isDebit = form.method === "cartao_debito";
+  const channel = isDebit ? "tap" : form.cardChannel;
+  const previewRate = isCard
+    ? findRate(feeRates, channel, isDebit ? "debito" : "credito", isDebit ? 1 : form.installments, channel === "tap" ? form.cardBrand : "todas")
+    : null;
+  const previewAmount = parseMoneyToCents(form.amount) ?? 0;
   const [pending, start] = useTransition();
 
   return (
@@ -54,6 +75,13 @@ export function PaymentPanel({
             <span className="flex-1">
               {PAYMENT_METHOD_LABEL[p.method]} · {formatMoney(p.amount_cents)}
               {p.discount_cents ? ` (desconto ${formatMoney(p.discount_cents)})` : ""}
+              {p.card_channel ? (
+                <span className="block text-[12px] text-muted">
+                  {p.card_channel === "link" ? "Link/checkout" : `InfiniteTap${p.card_brand ? ` · ${BRAND_LABEL[p.card_brand]}` : ""}`}
+                  {p.installments && p.installments > 1 ? ` · ${p.installments}x` : ""}
+                  {p.fee_cents ? ` · taxa ${formatMoney(p.fee_cents)} · cai ${formatMoney(p.amount_cents - p.fee_cents)}` : ""}
+                </span>
+              ) : null}
               <span className="block text-[12px] text-muted">{formatDateTime(p.paid_at, tz)}</span>
             </span>
             {isOwner ? (
@@ -94,6 +122,45 @@ export function PaymentPanel({
               ))}
             </Select>
           </Field>
+          {isCard ? (
+            <div className="grid grid-cols-2 gap-3" data-testid="card-details">
+              {!isDebit ? (
+                <Field label="Onde" htmlFor="pg-channel">
+                  <Select id="pg-channel" value={form.cardChannel} onChange={(e) => setForm({ ...form, cardChannel: e.target.value as "link" | "tap" })}>
+                    <option value="tap">InfiniteTap / maquininha</option>
+                    <option value="link">Link / checkout</option>
+                  </Select>
+                </Field>
+              ) : null}
+              {channel === "tap" ? (
+                <Field label="Bandeira" htmlFor="pg-brand">
+                  <Select id="pg-brand" value={form.cardBrand} onChange={(e) => setForm({ ...form, cardBrand: e.target.value as Exclude<CardBrand, "todas"> })}>
+                    {TAP_BRANDS.map((b) => (
+                      <option key={b.key} value={b.key}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+              {!isDebit ? (
+                <Field label="Parcelas" htmlFor="pg-inst">
+                  <Select id="pg-inst" value={form.installments} onChange={(e) => setForm({ ...form, installments: Number(e.target.value) })}>
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((i) => (
+                      <option key={i} value={i}>
+                        {i}x
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : null}
+              <p className="col-span-2 rounded-xl bg-ivory px-3 py-2 text-[13px] text-ink/80" data-testid="card-fee-preview">
+                {previewRate === null
+                  ? "Taxa não cadastrada para essa opção (Financeiro → Taxas de cartão)."
+                  : `Taxa ${formatRate(previewRate)} = ${formatMoney(feeCents(previewAmount, previewRate))} · cai na conta ${formatMoney(previewAmount - feeCents(previewAmount, previewRate))}`}
+              </p>
+            </div>
+          ) : null}
           <div className="flex gap-2">
             <Button variant="ghost" size="sm" className="flex-1" onClick={() => setOpen(false)}>
               Cancelar

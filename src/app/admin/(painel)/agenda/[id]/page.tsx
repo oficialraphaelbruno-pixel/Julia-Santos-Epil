@@ -5,6 +5,7 @@ import { ArrowLeft, CalendarClock, Globe, MessageSquareText, NotebookPen, UserRo
 import { AppointmentForm } from "@/components/admin/appointment-form";
 import { AppointmentStatusActions } from "@/components/admin/appointment-actions";
 import { PaymentPanel, type PaymentRow } from "@/components/admin/payment-panel";
+import type { CardFeeRate } from "@/lib/card-fees";
 import { DepositPanel } from "@/components/admin/deposit-panel";
 import { PIX_KEY_TYPE_LABEL, formatPixKey } from "@/lib/pix";
 import { nowMs } from "@/lib/format";
@@ -77,9 +78,13 @@ export default async function AppointmentPage({ params, searchParams }: { params
 
   const { data: payments } = await ctx.supabase
     .from("payments")
-    .select("id, method, amount_cents, discount_cents, paid_at, kind")
+    .select("id, method, amount_cents, discount_cents, paid_at, kind, fee_cents, card_channel, card_brand, installments")
     .eq("appointment_id", a.id)
     .order("paid_at");
+  const { data: feeRates } = await ctx.supabase
+    .from("card_fee_rates")
+    .select("channel, brand, method, installments, rate")
+    .eq("business_id", ctx.business.id);
   const active = a.status === "pending" || a.status === "confirmed";
   const [{ data: ns }, { data: history }, { data: messages }, { data: ext }, { data: svcCare }, { data: bs }] = await Promise.all([
     ctx.supabase.from("notification_settings").select("templates").eq("business_id", ctx.business.id).maybeSingle(),
@@ -268,6 +273,7 @@ export default async function AppointmentPage({ params, searchParams }: { params
                 appointmentId={a.id}
                 priceCents={a.price_cents}
                 payments={(payments ?? []) as PaymentRow[]}
+                feeRates={((feeRates ?? []) as CardFeeRate[]).map((r) => ({ ...r, rate: Number(r.rate) }))}
                 tz={tz}
                 isOwner={ctx.role === "owner"}
               />

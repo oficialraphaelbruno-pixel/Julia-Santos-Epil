@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { BellRing, Check, Landmark, Loader2, QrCode, Timer } from "lucide-react";
+import { BellRing, Check, CreditCard, Landmark, Loader2, QrCode, ShieldCheck, Timer } from "lucide-react";
 import { informDepositPaidAction } from "@/app/agendamento/actions";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,9 @@ export function DepositCard({
           <p className="mt-1 font-display text-3xl text-ink" data-testid="deposit-amount">
             {amount}
           </p>
-          <p className="text-[13px] text-muted">Pagamento via Pix · o valor é descontado do total no dia do atendimento</p>
+          <p className="text-[13px] text-muted">
+            {deposit.checkoutUrl ? "Pix ou cartão" : "Pagamento via Pix"} · o valor é descontado do total no dia do atendimento
+          </p>
         </div>
         <span className="grid size-11 place-items-center rounded-full bg-cream text-gold">
           <QrCode className="size-5" />
@@ -48,6 +50,21 @@ export function DepositCard({
         </p>
       ) : null}
 
+      {deposit.checkoutUrl ? (
+        <div className="mt-5" data-testid="deposit-checkout">
+          <Button asChild size="lg" className="w-full">
+            <a href={deposit.checkoutUrl} data-testid="pay-deposit-link">
+              <CreditCard /> Pagar sinal agora (Pix ou cartão)
+            </a>
+          </Button>
+          <p className="mt-2 flex items-start justify-center gap-1.5 text-center text-[12.5px] text-muted">
+            <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-600" /> Pagamento seguro pela InfinitePay. Seu horário é confirmado
+            automaticamente, sem precisar enviar comprovante.
+          </p>
+        </div>
+      ) : null}
+
+      <ManualPix collapsed={!!deposit.checkoutUrl}>
       <div className="mt-5 rounded-2xl bg-ivory p-4" data-testid="deposit-steps">
         <p className="mb-2 text-sm font-semibold text-ink">Como pagar o sinal</p>
         <ol className="list-decimal space-y-1.5 pl-5 text-[13.5px] leading-relaxed text-ink/80">
@@ -148,7 +165,19 @@ export function DepositCard({
           </a>
         </Button>
       ) : null}
+      </ManualPix>
     </div>
+  );
+}
+
+/** Com a InfinitePay ligada, o Pix manual fica recolhido como alternativa. */
+function ManualPix({ collapsed, children }: { collapsed: boolean; children: React.ReactNode }) {
+  if (!collapsed) return <>{children}</>;
+  return (
+    <details className="mt-5 rounded-2xl border border-line/70 px-4 py-3" data-testid="manual-pix">
+      <summary className="cursor-pointer text-[13.5px] font-medium text-ink/80">Prefere fazer o Pix direto para a chave? (precisa enviar o comprovante)</summary>
+      {children}
+    </details>
   );
 }
 

@@ -10,6 +10,7 @@ import { friendlyDbError } from "@/lib/constants";
 import { localToUtcIso, parseMoneyToCents } from "@/lib/format";
 import { dateKeySchema, timeSchema } from "@/lib/schemas";
 import { zodFieldErrors, type ActionResult } from "@/lib/action";
+import { feeCents, findRate, type CardFeeRate } from "@/lib/card-fees";
 
 const statusEnum = z.enum(["pending", "confirmed", "in_progress", "completed", "cancelled", "no_show"]);
 
@@ -137,7 +138,31 @@ const paymentSchema = z.object({
   discount: z.string().optional().default(""),
   method: z.enum(["pix", "dinheiro", "cartao_credito", "cartao_debito", "outros"]),
   notes: z.string().trim().max(300).optional().default(""),
+  cardChannel: z.enum(["link", "tap"]).optional().default("tap"),
+  cardBrand: z.enum(["visa", "mastercard", "elo", "amex", "hipercard"]).optional().default("visa"),
+  installments: z.coerce.number().int().min(1).max(12).optional().default(1),
 });
+
+/** Taxa do cartão conforme a tabela cadastrada em Financeiro → Taxas de cartão. */
+async function cardFeeFor(
+  ctx: Awaited<ReturnType<typeof assertAdmin>>,
+  amountCents: number,
+  v: { method: string; cardChannel: "link" | "tap"; cardBrand: string; installments: number },
+) {
+  if (v.method !== "cartao_credito" && v.method !== "cartao_debito") return {};
+  const method = v.method === "cartao_debito" ? "debito" : "credito";
+  const channel = method === "debito" ? "tap" : v.cardChannel;
+  const installments = method === "debito" ? 1 : v.installments;
+  const { data } = await ctx.supabase.from("card_fee_rates").select("channel, brand, method, installments, rate").eq("business_id", ctx.business.id);
+  const rate = findRate(((data ?? []) as CardFeeRate[]).map((r) => ({ ...r, rate: Number(r.rate) })), channel, method, installments, channel === "tap" ? (v.cardBrand as CardFeeRate["brand"]) : "todas");
+  return {
+    card_channel: channel,
+    card_brand: channel === "tap" ? v.cardBrand : null,
+    installments,
+    fee_rate: rate,
+    fee_cents: rate === null ? 0 : feeCents(amountCents, rate),
+  };
+}
 
 export async function registerPaymentAction(input: z.input<typeof paymentSchema>): Promise<ActionResult> {
   try {
@@ -147,16 +172,18 @@ export async function registerPaymentAction(input: z.input<typeof paymentSchema>
     const v = parsed.data;
     const { data: appt } = await ctx.supabase.from("appointments").select("id, client_id").eq("id", v.appointmentId).maybeSingle();
     if (!appt) return { ok: false, error: "Agendamento não encontrado." };
+    const amountCents = parseMoneyToCents(v.amount)!;
     const { error } = await ctx.supabase.from("payments").insert({
       business_id: ctx.business.id,
       appointment_id: appt.id,
       client_id: appt.client_id,
       kind: "pagamento",
       method: v.method,
-      amount_cents: parseMoneyToCents(v.amount)!,
+      amount_cents: amountCents,
       discount_cents: parseMoneyToCents(v.discount || "0") ?? 0,
       notes: v.notes || null,
       created_by: ctx.userId,
+      ...(await cardFeeFor(ctx, amountCents, v)),
     });
     if (error) return { ok: false, error: friendlyDbError(error.message) };
     refresh(appt.id);

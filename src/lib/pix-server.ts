@@ -15,6 +15,8 @@ export interface DepositInfo {
   holder: string | null;
   bank: string | null;
   instructions: string | null;
+  /** Link da InfinitePay (Pix ou cartão, confirmação automática), quando ligado no painel. */
+  checkoutUrl?: string | null;
 }
 
 export async function buildDepositInfo(opts: {

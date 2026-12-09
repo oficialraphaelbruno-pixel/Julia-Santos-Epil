@@ -51,10 +51,12 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
       pixBank: settings.pix_bank ?? "",
       pixCity: settings.pix_city ?? "",
       depositInstructions: settings.deposit_instructions ?? "",
+      infinitepayEnabled: settings.deposit_provider === "infinitepay",
+      infinitepayHandle: settings.infinitepay_handle ?? "",
     },
   });
   const fixedSlot = form.watch("fixedSlot");
-  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled") => (
+  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled" | "infinitepayEnabled") => (
     <Controller control={form.control} name={name} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!canEdit} />} />
   );
 
@@ -169,6 +171,22 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
         <Field label="Instruções do sinal (exibidas à cliente)" htmlFor="bs-di" hint="Ex.: regras de devolução. Coloque as regras completas nos Termos de Uso.">
           <Textarea id="bs-di" rows={3} disabled={!canEdit} {...form.register("depositInstructions")} />
         </Field>
+        <div className="space-y-3 rounded-2xl border border-line/70 bg-ivory/60 p-4" data-testid="infinitepay-settings">
+          <Toggle
+            title="Receber o sinal pela InfinitePay (Pix ou cartão)"
+            description="A cliente paga por um link seguro da InfinitePay e o horário é confirmado sozinho, sem conferir comprovante. O Pix pela chave acima continua como alternativa."
+          >
+            {sw("infinitepayEnabled")}
+          </Toggle>
+          <Field
+            label="InfiniteTag (sem o $)"
+            htmlFor="bs-ip"
+            error={form.formState.errors.infinitepayHandle?.message}
+            hint="Antes de ligar: no app InfinitePay, ative Vendas → Checkout → Configurações → Habilitar Checkout Integrado. A taxa do cartão fica só informada no Financeiro."
+          >
+            <Input id="bs-ip" placeholder="caroline-julia-79y" disabled={!canEdit} {...form.register("infinitepayHandle")} />
+          </Field>
+        </div>
       </div>
 
       <div className="card-premium space-y-4 p-5 sm:p-6">

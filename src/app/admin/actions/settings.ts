@@ -48,6 +48,8 @@ const bookingSchema = z.object({
   pixBank: text(80),
   pixCity: text(40),
   depositInstructions: text(1000),
+  infinitepayEnabled: z.boolean().default(false),
+  infinitepayHandle: z.string().trim().max(61).optional().default(""),
 });
 export type BookingSettingsInput = z.input<typeof bookingSchema>;
 
@@ -62,9 +64,18 @@ export async function saveBookingSettingsAction(input: BookingSettingsInput): Pr
     if (v.depositEnabled && (!pixKey || !v.pixHolder)) {
       return { ok: false, error: "Para cobrar sinal, informe a chave Pix e o nome da favorecida.", fieldErrors: { pixKey: "Obrigatório" } };
     }
+    const handle = v.infinitepayHandle.replace(/^\$/, "").toLowerCase();
+    if (handle && !/^[a-z0-9][a-z0-9_.-]{1,59}$/.test(handle)) {
+      return { ok: false, error: "InfiniteTag inválida. Use só a tag, ex.: caroline-julia-79y", fieldErrors: { infinitepayHandle: "Tag inválida" } };
+    }
+    if (v.infinitepayEnabled && !handle) {
+      return { ok: false, error: "Informe a InfiniteTag para receber pela InfinitePay.", fieldErrors: { infinitepayHandle: "Obrigatório" } };
+    }
     const { error } = await ctx.supabase
       .from("booking_settings")
       .update({
+        deposit_provider: v.infinitepayEnabled ? "infinitepay" : "pix_manual",
+        infinitepay_handle: handle || null,
         deposit_enabled: v.depositEnabled,
         deposit_percent: v.depositPercent,
         deposit_deadline_hours: v.depositDeadlineHours,

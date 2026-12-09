@@ -691,13 +691,17 @@ export function BookingWizard(props: Props) {
             {depositRequired && finalPrice > 0 ? (
               <div className="mt-5 rounded-2xl border border-champagne/60 bg-ivory p-4 text-[14px]" data-testid="deposit-notice">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="font-medium text-ink">Sinal ({settings.deposit_percent}%) via Pix</span>
+                  <span className="font-medium text-ink">
+                    Sinal ({settings.deposit_percent}%) {settings.deposit_provider === "infinitepay" ? "via Pix ou cartão" : "via Pix"}
+                  </span>
                   <span className="font-display text-xl text-gold-dark">
                     {formatMoney(depositPreview)}
                   </span>
                 </div>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-ink/70">
-                  Após confirmar, você verá o Pix para pagamento. O horário fica reservado por até {settings.deposit_deadline_hours}h aguardando o
+                  {settings.deposit_provider === "infinitepay"
+                    ? "Após confirmar, você paga o sinal por Pix ou cartão e o horário é confirmado na hora."
+                    : "Após confirmar, você verá o Pix para pagamento."} O horário fica reservado por até {settings.deposit_deadline_hours}h aguardando o
                   sinal. O restante ({formatMoney(finalPrice - depositPreview)}) é pago
                   no atendimento.
                 </p>

@@ -850,4 +850,69 @@ end $$;
 reset role;
 select set_config('request.jwt.claims', '', true);
 
+-- =====================================================================
+-- Sinal pela InfinitePay: pagamento conferido confirma sozinho, sem duplicar
+-- =====================================================================
+do $$
+declare
+  v_appt uuid;
+  v_link uuid := gen_random_uuid();
+  v_link2 uuid := gen_random_uuid();
+  r record;
+  v_p public.payments%rowtype;
+  v_s timestamptz := date_trunc('day', now()) + interval '20 days 10 hours';
+begin
+  insert into public.card_fee_rates (business_id, channel, brand, method, installments, rate)
+  values ('00000000-0000-0000-0000-00000000000b', 'link', 'todas', 'credito', 1, 4.20)
+  on conflict do nothing;
+  insert into public.appointments (business_id, professional_id, service_id, client_id, starts_at, ends_at,
+    reference_code, service_name, price_cents, duration_minutes, status, deposit_cents, deposit_status)
+  values ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000f2', '00000000-0000-0000-0000-0000000000c2',
+          '00000000-0000-0000-0000-0000000cc001', v_s, v_s + interval '30 minutes', 'AG-INFPAY', 'Serviço B', 5000, 30, 'pending', 1500, 'aguardando')
+  returning id into v_appt;
+  insert into public.payment_links (id, business_id, appointment_id, amount_cents, url)
+  values (v_link, '00000000-0000-0000-0000-00000000000b', v_appt, 1500, 'https://checkout.infinitepay.io/teste/abc');
+
+  select * into r from public.infinitepay_mark_paid(v_link, 'TX1', 'abc', 'credit_card', 1500, 1, 'https://recibo.exemplo/1');
+  assert r.newly_paid and r.confirmed and r.appointment_status = 'confirmed', 'pagamento pela InfinitePay deveria confirmar o horário';
+  assert (select deposit_status from public.appointments where id = v_appt) = 'pago', 'sinal deveria ficar pago';
+  select * into v_p from public.payments where appointment_id = v_appt;
+  assert v_p.method = 'cartao_credito' and v_p.amount_cents = 1500 and v_p.card_channel = 'link'
+     and v_p.fee_rate = 4.20 and v_p.fee_cents = 63, 'pagamento/ taxa informativa incorretos: ' || coalesce(v_p.fee_cents::text, 'null');
+  assert (select status from public.payment_links where id = v_link) = 'pago', 'link deveria ficar pago';
+
+  -- aviso repetido não duplica
+  select * into r from public.infinitepay_mark_paid(v_link, 'TX1', 'abc', 'credit_card', 1500, 1, null);
+  assert not r.newly_paid and not r.confirmed, 'aviso repetido não deveria contar de novo';
+  assert (select count(*) from public.payments where appointment_id = v_appt) = 1, 'aviso repetido duplicou o pagamento';
+
+  -- Pix: sem taxa
+  update public.appointments set deposit_status = 'aguardando', status = 'pending' where id = v_appt;
+  insert into public.payment_links (id, business_id, appointment_id, amount_cents, url)
+  values (v_link2, '00000000-0000-0000-0000-00000000000b', v_appt, 1500, 'https://checkout.infinitepay.io/teste/def');
+  select * into r from public.infinitepay_mark_paid(v_link2, 'TX2', 'def', 'pix', 1500, null, null);
+  select * into v_p from public.payments where appointment_id = v_appt and method = 'pix';
+  assert v_p.fee_cents = 0 and v_p.card_channel is null, 'Pix não deveria ter taxa';
+  raise notice 'OK sinal pela InfinitePay';
+end $$;
+-- só o servidor (chave secreta) marca pagamento; a equipe só lê
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+do $$
+begin
+  begin
+    perform public.infinitepay_mark_paid(gen_random_uuid(), 'x', 'x', 'pix', 100, null, null);
+    raise exception 'FALHOU: usuária do painel chamou infinitepay_mark_paid';
+  exception when insufficient_privilege then null; end;
+  assert (select count(*) from public.payment_links) >= 2, 'dona deveria ler os links da própria empresa';
+  begin
+    insert into public.payment_links (business_id, appointment_id, amount_cents, url)
+    select business_id, appointment_id, 100, 'https://x' from public.payment_links limit 1;
+    raise exception 'FALHOU: painel gravou link de pagamento';
+  exception when insufficient_privilege then null; end;
+  raise notice 'OK links de pagamento protegidos';
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+
 rollback;

@@ -83,7 +83,7 @@ export async function notifyAdmins(
 }
 
 /** Avisos de eventos de agendamento feitos pela cliente (site, link de gerenciamento). */
-export async function notifyAppointmentEvent(appointmentId: string, kind: "booking" | "reschedule" | "cancel" | "deposit_informed") {
+export async function notifyAppointmentEvent(appointmentId: string, kind: "booking" | "reschedule" | "cancel" | "deposit_informed" | "deposit_paid") {
   const db = createServiceClient();
   const { data: a } = await db
     .from("appointments")
@@ -106,6 +106,12 @@ export async function notifyAppointmentEvent(appointmentId: string, kind: "booki
       title: "Cliente informou o Pix do sinal",
       body: `${client} disse que pagou o sinal de ${formatMoney(a.deposit_cents as number)} (${service}, ${when}). Confira e confirme no painel.`,
     },
+    deposit_paid: {
+      title: "Sinal pago pela InfinitePay ✅",
+      body: `${client} pagou o sinal de ${formatMoney(a.deposit_cents as number)} (${service}, ${when}). Horário confirmado automaticamente.`,
+    },
   }[kind];
-  await notifyAdmins(a.business_id as string, { kind, ...texts, url: `/admin/agenda/${a.id}` });
+  // "deposit_paid" usa o mesmo tipo de aviso do sinal (mesma preferência de notificação).
+  const pushKind = kind === "deposit_paid" ? "deposit_informed" : kind;
+  await notifyAdmins(a.business_id as string, { kind: pushKind, ...texts, url: `/admin/agenda/${a.id}` });
 }

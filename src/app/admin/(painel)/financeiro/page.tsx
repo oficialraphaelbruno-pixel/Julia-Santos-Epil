@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Download, Scale, TicketPercent, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, CreditCard, ArrowUpRight, ChevronLeft, ChevronRight, Download, Scale, TicketPercent, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { ExpenseList, FinanceActions, IncomeList, type ExpenseRow, type IncomeRow } from "@/components/admin/finance-manager";
 import { Button } from "@/components/ui/button";
@@ -80,7 +80,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     ctx.supabase.from("expenses").select("*").eq("business_id", ctx.business.id).lt("due_date", monthStart).lt("due_date", today).is("paid_at", null).order("due_date"),
     ctx.supabase
       .from("payments")
-      .select("id, kind, method, amount_cents, paid_at, description, notes, appointment_id, appointment:appointments(service_name, client:clients(full_name))")
+      .select("id, kind, method, amount_cents, fee_cents, paid_at, description, notes, appointment_id, appointment:appointments(service_name, client:clients(full_name))")
       .eq("business_id", ctx.business.id)
       .gte("paid_at", localToUtcIso(monthStart, "00:00", tz))
       .lt("paid_at", localToUtcIso(nextMonthStart, "00:00", tz))
@@ -93,6 +93,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     label: p.appointment ? `${p.appointment.service_name} — ${p.appointment.client?.full_name ?? ""}` : (p.description ?? p.notes ?? "Receita avulsa"),
   }));
   const liquido = (s.recebido_cents ?? 0) - (s.estornos_cents ?? 0);
+  const taxasCartao = ((payments ?? []) as { kind: string; fee_cents: number | null }[]).reduce(
+    (t, p) => t + (p.kind === "pagamento" ? (p.fee_cents ?? 0) : 0),
+    0,
+  );
   const resultado = liquido - (s.despesas_pagas_cents ?? 0);
   const maxSerie = Math.max(1, ...(s.serie ?? []).flatMap((x) => [x.receitas, x.despesas]));
   const monthLabel = formatDateKey(monthStart, "MMMM 'de' yyyy");
@@ -105,6 +109,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         actions={
           <>
             <FinanceActions today={today} />
+            <Button asChild size="sm" variant="outline">
+              <Link href="/admin/financeiro/taxas" data-testid="link-taxas">
+                <CreditCard /> Taxas de cartão
+              </Link>
+            </Button>
             <Button asChild size="sm" variant="ghost" className={ctx.canEdit("exportar") ? "" : "hidden"}>
               <Link href={`/admin/exportar/financeiro.csv?mes=${month}`} prefetch={false}>
                 <Download /> CSV do mês
@@ -174,6 +183,19 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             <p className="text-[11px] text-muted">{h}</p>
           </div>
         ))}
+      </div>
+
+      <div
+        className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white/70 px-4 py-3 text-sm"
+        data-testid="card-fees-summary"
+      >
+        <span className="flex items-center gap-2 text-muted">
+          <CreditCard className="size-4 text-champagne" /> Taxas de cartão no mês (InfinitePay):{" "}
+          <strong className="text-ink">{formatMoney(taxasCartao)}</strong>
+        </span>
+        <span className="text-muted">
+          Recebido líquido após taxas: <strong className="text-emerald-800">{formatMoney(liquido - taxasCartao)}</strong>
+        </span>
       </div>
 
       <div className="card-premium mt-5 p-5 sm:p-6">

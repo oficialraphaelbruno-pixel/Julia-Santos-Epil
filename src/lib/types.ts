@@ -56,6 +56,9 @@ export interface BookingSettings {
   pix_bank: string | null;
   pix_city: string | null;
   deposit_instructions: string | null;
+  /** Como a cliente paga o sinal: Pix manual (comprovante) ou InfinitePay (Pix ou cartão, automático). */
+  deposit_provider: "pix_manual" | "infinitepay";
+  infinitepay_handle: string | null;
 }
 
 export interface Service {
