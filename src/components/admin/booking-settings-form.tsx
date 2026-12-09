@@ -1,10 +1,11 @@
 "use client";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Loader2, Save } from "lucide-react";
 import { saveBookingSettingsAction, type BookingSettingsInput } from "@/app/admin/actions/settings";
+import { testInfinitePayAction, type InfinitePayTestResult } from "@/app/admin/actions/infinitepay";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -186,6 +187,7 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
           >
             <Input id="bs-ip" placeholder="caroline-julia-79y" disabled={!canEdit} {...form.register("infinitepayHandle")} />
           </Field>
+          {canEdit ? <InfinitePayTest getHandle={() => form.getValues("infinitepayHandle") ?? ""} /> : null}
         </div>
       </div>
 
@@ -206,5 +208,44 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
         </div>
       ) : null}
     </form>
+  );
+}
+
+/** Botão "Testar conexão": cria um link de R$ 1,00 na conta da InfinitePay (nada é cobrado sem pagar). */
+function InfinitePayTest({ getHandle }: { getHandle: () => string }) {
+  const [result, setResult] = useState<InfinitePayTestResult | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="space-y-2" data-testid="infinitepay-test">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        onClick={() => start(async () => setResult(await testInfinitePayAction(getHandle())))}
+        data-testid="infinitepay-test-btn"
+      >
+        {pending ? <Loader2 className="animate-spin" /> : null} Testar conexão com a InfinitePay
+      </Button>
+      {result?.ok ? (
+        <div className="rounded-xl bg-emerald-50 px-3 py-2 text-[13px] text-emerald-900" data-testid="infinitepay-test-ok">
+          <p>
+            ✅ Conexão funcionando com <b>{result.handle}</b>.{" "}
+            {result.withKey ? "API Key aceita (parcelamento com acréscimo pago pela cliente)." : "Sem API Key: o link funciona, mas sem as opções extras."}
+          </p>
+          <p className="mt-1">
+            Para o teste completo, abra o{" "}
+            <a href={result.url} target="_blank" rel="noopener noreferrer" className="font-medium underline">
+              link de teste de R$ 1,00
+            </a>
+            , pague por Pix e depois estorne pelo app da InfinitePay.
+          </p>
+        </div>
+      ) : result ? (
+        <p className="rounded-xl bg-rose-50 px-3 py-2 text-[13px] text-rose-800" data-testid="infinitepay-test-error" role="alert">
+          {result.error}
+        </p>
+      ) : null}
+    </div>
   );
 }

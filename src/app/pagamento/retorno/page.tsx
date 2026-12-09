@@ -4,7 +4,7 @@ import { after } from "next/server";
 import { CheckCircle2, Clock } from "lucide-react";
 import { BookingShell } from "@/components/booking/booking-wizard";
 import { Button } from "@/components/ui/button";
-import { confirmInfinitePayPayment } from "@/lib/infinitepay";
+import { cleanHandle, confirmInfinitePayPayment, paymentCheck } from "@/lib/infinitepay";
 import { afterAppointmentChange } from "@/lib/appointment-events";
 import { notifyAppointmentEvent } from "@/lib/admin-notify";
 import { createServiceClient } from "@/lib/supabase/admin";
@@ -23,6 +23,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default async function PaymentReturnPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
   const orderNsu = one(sp.order_nsu);
+  if (one(sp.teste) === "1") return <TestReturn sp={sp} />;
   const result = await confirmInfinitePayPayment({
     orderNsu,
     transactionNsu: one(sp.transaction_nsu),
@@ -88,6 +89,39 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
         ) : null}
         <Button asChild className="mt-6">
           <Link href="/">Voltar ao site</Link>
+        </Button>
+      </div>
+    </BookingShell>
+  );
+}
+
+/** Volta do link de teste de R$ 1,00 criado pelo painel: só confere e mostra o resultado. */
+async function TestReturn({ sp }: { sp: SP }) {
+  const business = await getPublicBusiness(DEFAULT_BUSINESS_SLUG);
+  if (!business) notFound();
+  const { data: s } = await createServiceClient().from("booking_settings").select("infinitepay_handle").eq("business_id", business.id).maybeSingle();
+  const handle = cleanHandle(s?.infinitepay_handle);
+  const orderNsu = one(sp.order_nsu);
+  const tx = one(sp.transaction_nsu);
+  const slug = one(sp.slug);
+  const check =
+    handle && orderNsu && tx && slug
+      ? await paymentCheck({ handle, orderNsu, transactionNsu: tx, slug }).catch(() => null)
+      : null;
+  const paid = Boolean(check?.success && check.paid);
+  return (
+    <BookingShell business={business}>
+      <div className="mx-auto max-w-xl text-center" data-testid="payment-test-return">
+        {paid ? <CheckCircle2 className="mx-auto size-14 text-emerald-600" /> : <Clock className="mx-auto size-14 text-gold" />}
+        <h1 className="mt-4 text-3xl text-ink">{paid ? "Teste aprovado! ✅" : "Pagamento de teste não confirmado"}</h1>
+        <p className="mt-3 text-[15px] text-ink/80">
+          {paid
+            ? `A InfinitePay confirmou o pagamento de teste (${check?.captureMethod === "pix" ? "Pix" : "cartão"}). Agora é só estornar pelo app da InfinitePay.`
+            : "A InfinitePay ainda não confirmou este pagamento. Se você pagou, aguarde alguns segundos e atualize a página. Se cancelou, está tudo certo."}
+        </p>
+        {!handle ? <p className="mt-3 text-[13px] text-muted">Dica: salve a InfiniteTag no painel antes de testar.</p> : null}
+        <Button asChild className="mt-6">
+          <Link href="/admin/agendamento-online">Voltar ao painel</Link>
         </Button>
       </div>
     </BookingShell>

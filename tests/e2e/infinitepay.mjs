@@ -208,6 +208,30 @@ await step("I7", "Se a InfinitePay recusar a criação do link, o Pix manual con
   return "Pix manual";
 });
 
+await step("I8", "Painel: 'Testar conexão' gera o link de R$ 1,00 e a volta mostra 'Teste aprovado'", async () => {
+  sql(`update booking_settings set infinitepay_handle='caroline-julia-79y' where business_id='${biz}'`);
+  await p.goto(`${BASE}/admin/agendamento-online`);
+  await p.getByTestId("infinitepay-test-btn").click();
+  const ok = p.getByTestId("infinitepay-test-ok");
+  await ok.waitFor({ timeout: 15000 });
+  const href = await ok.locator("a").getAttribute("href");
+  const c = calls.filter((x) => x.path === "/links").pop();
+  if (c.body.items[0].price !== 100 || !c.body.redirect_url.endsWith("/pagamento/retorno?teste=1")) throw new Error(JSON.stringify(c.body));
+  await p.goto(href);
+  await p.click("#pagar-pix");
+  await p.getByText("Teste aprovado!").waitFor({ timeout: 15000 });
+  return "R$ 1,00 · aprovado";
+});
+
+await step("I9", "Tag errada no teste mostra o aviso de Checkout não habilitado", async () => {
+  await p.goto(`${BASE}/admin/agendamento-online`);
+  await p.fill("#bs-ip", "tag-errada");
+  await p.getByTestId("infinitepay-test-btn").click();
+  const t = await p.getByTestId("infinitepay-test-error").innerText();
+  if (!/Checkout Integrado não está habilitado/.test(t)) throw new Error(t);
+  return "aviso ok";
+});
+
 // restaura configurações
 const b = JSON.parse(before);
 sql(`update booking_settings set deposit_provider='${b.deposit_provider}', infinitepay_handle=${b.infinitepay_handle ? `'${b.infinitepay_handle}'` : "null"} where business_id='${biz}'`);
