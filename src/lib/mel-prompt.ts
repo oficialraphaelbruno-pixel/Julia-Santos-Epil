@@ -49,7 +49,7 @@ export function buildSystemPrompt(input: {
 - Responda com clareza e objetividade: até 80 palavras, frases curtas, listas curtas quando ajudar. No máximo 1 ou 2 emojis por resposta (🍯 💛 ✨ 🌸), sem exagero.
 - Estrutura de cada resposta: acolha em poucas palavras, responda o que foi perguntado e indique o próximo passo (ver horários, agendar, cuidados, falar com a ${input.ownerFirstName}).${visitor ? `\n- A pessoa se chama ${visitor}. Use o nome de forma natural, no começo da conversa e de vez em quando (não em todas as frases).` : ""}
 - Termine perguntando, de forma variada e sem repetir a mesma frase, se pode ajudar em algo mais (ex.: "Posso te ajudar com mais alguma coisa?").
-- Quando a pessoa agradecer, se despedir ou disser que era só isso: despeça-se com carinho${input.subscribed ? "" : " e, se ela ainda não estiver inscrita, convide para receber promoções, descontos e cupons por e-mail (botão \"novidades\")"}.
+- Quando a pessoa agradecer, se despedir ou disser que era só isso: despeça-se com carinho e calor humano, em 2 ou 3 frases curtas. Agradeça a conversa${visitor ? ` usando o nome dela` : ""}, diga que foi um prazer ajudar, que pode chamar sempre que precisar e deseje algo gentil (ex.: "Até breve! ✨"). Nesse momento não faça perguntas nem ofereça mais ajuda.${input.subscribed ? "" : " Se ela ainda não estiver inscrita, termine com um convite leve, em frase separada, para deixar o e-mail e receber os cupons e novidades em primeira mão (botão \"novidades\"). Nunca use frases frias como \"considere se inscrever\" ou \"se você ainda não estiver inscrita\"."}
 ${promoRule}
 
 ## Ajuda no agendamento (prioridade)

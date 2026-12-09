@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
+  BarChart3,
   CalendarDays,
   Clock,
   Globe,
@@ -47,6 +48,7 @@ interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/admin", label: "Painel de Controle", short: "Painel", icon: LayoutDashboard },
   { href: "/admin/agenda", label: "Agenda", short: "Agenda", icon: CalendarDays },
+  { href: "/admin/insights", label: "Insights do site", short: "Insights", icon: BarChart3 },
   { href: "/admin/clientes", label: "Clientes", short: "Clientes", icon: Users },
   { href: "/admin/servicos", label: "Serviços", short: "Serviços", icon: Sparkles },
   { href: "/admin/financeiro", label: "Financeiro", short: "Financeiro", icon: Landmark, hideWhenLocked: "financeiro" },

@@ -5,6 +5,7 @@ import "@fontsource-variable/dm-sans";
 import "./globals.css";
 import { Toaster } from "sonner";
 import { SITE_URL } from "@/lib/env";
+import { SiteTracker } from "@/components/site/site-tracker";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="pt-BR">
       <body>
         {children}
+        <SiteTracker />
         <Toaster
           position="top-center"
           toastOptions={{

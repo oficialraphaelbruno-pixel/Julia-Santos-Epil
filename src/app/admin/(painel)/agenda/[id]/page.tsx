@@ -31,13 +31,13 @@ export default async function AppointmentPage({ params, searchParams }: { params
   const tz = ctx.business.timezone;
   const { data } = await ctx.supabase
     .from("appointments")
-    .select("*, client:clients(id, full_name, phone, email, blocked_at, blocked_reason), professional:professionals(id, display_name)")
+    .select("*, client:clients(id, full_name, phone, email, blocked_at, blocked_reason, permuta), professional:professionals(id, display_name)")
     .eq("id", id)
     .eq("business_id", ctx.business.id)
     .maybeSingle();
   if (!data) notFound();
   const a = data as Appointment & {
-    client: { id: string; full_name: string; phone: string; email: string | null; blocked_at: string | null; blocked_reason: string | null };
+    client: { id: string; full_name: string; phone: string; email: string | null; blocked_at: string | null; blocked_reason: string | null; permuta: boolean };
     professional: { id: string; display_name: string } | null;
   };
 

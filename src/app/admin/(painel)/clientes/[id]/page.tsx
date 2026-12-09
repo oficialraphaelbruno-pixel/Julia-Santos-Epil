@@ -81,7 +81,14 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
         <div className="flex items-center gap-4">
           <ClientPhoto clientId={c.id} name={c.full_name} url={photoUrl} canEdit={!anonymized} />
           <div>
-            <h1 className="text-3xl text-ink">{c.full_name}</h1>
+            <h1 className="text-3xl text-ink">
+              {c.full_name}
+              {c.permuta ? (
+                <span className="ml-3 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 align-middle text-[12px] font-medium text-amber-800" data-testid="badge-permuta">
+                  ⭐ Parceiro VIP
+                </span>
+              ) : null}
+            </h1>
             <p className="text-sm text-muted">
               Cliente desde {formatDate(c.created_at, tz)} · {c.source === "online" ? "cadastro pelo site" : "cadastro manual"}
               {c.completed_count >= 2 ? " · recorrente" : ""}

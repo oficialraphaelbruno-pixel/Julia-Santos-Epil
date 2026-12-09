@@ -22,7 +22,7 @@ export default async function NewAppointmentPage({
   ]);
   let client = null;
   if (sp.cliente) {
-    const { data } = await ctx.supabase.from("clients").select("id, full_name, phone").eq("id", sp.cliente).maybeSingle();
+    const { data } = await ctx.supabase.from("clients").select("id, full_name, phone, permuta").eq("id", sp.cliente).maybeSingle();
     client = data;
   }
   const svc = (services ?? []).find((s: Service) => s.id === sp.servico) as Service | undefined;

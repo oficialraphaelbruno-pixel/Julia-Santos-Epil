@@ -18,6 +18,7 @@ const clientSchema = z.object({
   birthday: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")]).optional().default(""),
   notes: z.string().trim().max(1000, "Máximo de 1000 caracteres").optional().default(""),
   marketingConsent: z.boolean().optional().default(false),
+  permuta: z.boolean().optional().default(false),
 });
 export type ClientInput = z.input<typeof clientSchema>;
 
@@ -57,6 +58,7 @@ export async function saveClientAction(input: ClientInput): Promise<ActionResult
       birthday: v.birthday || null,
       notes: v.notes || null,
       marketing_consent: v.marketingConsent,
+      permuta: v.permuta,
       ...(v.marketingConsent && !previousConsent ? { marketing_consent_at: new Date().toISOString() } : {}),
       ...(!v.marketingConsent ? { marketing_consent_at: null } : {}),
     };
@@ -77,7 +79,7 @@ export async function searchClientsAction(q: string) {
   const term = q.trim().slice(0, 60);
   let query = ctx.supabase
     .from("clients")
-    .select("id, full_name, phone, blocked_at")
+    .select("id, full_name, phone, blocked_at, permuta")
     .eq("business_id", ctx.business.id)
     .not("phone", "like", "00%") // dados apagados (LGPD)
     .order("full_name")
@@ -88,7 +90,7 @@ export async function searchClientsAction(q: string) {
     query = digits.length >= 4 ? query.ilike("phone", `%${digits}%`) : query.ilike("full_name", `%${safe}%`);
   }
   const { data } = await query;
-  return (data ?? []) as { id: string; full_name: string; phone: string }[];
+  return (data ?? []) as { id: string; full_name: string; phone: string; permuta?: boolean }[];
 }
 
 export async function deleteClientAction(id: string): Promise<ActionResult> {

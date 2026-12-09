@@ -20,6 +20,7 @@ interface ClientLite {
   id: string;
   full_name: string;
   phone: string;
+  permuta?: boolean;
 }
 
 export interface AppointmentFormValues {
@@ -151,7 +152,14 @@ export function AppointmentForm({
           {v.client ? (
             <div className="flex items-center justify-between rounded-xl border border-champagne/60 bg-ivory px-4 py-3">
               <div>
-                <p className="font-medium text-ink">{v.client.full_name}</p>
+                <p className="font-medium text-ink">
+                  {v.client.full_name}
+                  {v.client.permuta ? (
+                    <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800" data-testid="badge-permuta">
+                      ⭐ Parceiro VIP
+                    </span>
+                  ) : null}
+                </p>
                 <p className="text-[13px] text-muted">{formatPhone(v.client.phone)}</p>
               </div>
               <button type="button" className="rounded-full p-1.5 text-muted hover:bg-white" onClick={() => setV({ ...v, client: null })} aria-label="Trocar cliente">
@@ -180,6 +188,7 @@ export function AppointmentForm({
                     >
                       <span className="font-medium">
                         {c.full_name}
+                        {c.permuta ? <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">⭐ Parceiro VIP</span> : null}
                         {"blocked_at" in c && c.blocked_at ? (
                           <span className="ml-2 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">Bloqueada</span>
                         ) : null}
@@ -297,7 +306,11 @@ export function AppointmentForm({
               label="Cupom de desconto"
               htmlFor="ap-coupon"
               error={errors.couponCode || undefined}
-              hint="O desconto é aplicado sobre o valor acima. As regras do cupom (validade, limite de usos, uma vez por cliente) são conferidas ao salvar."
+              hint={
+                v.client?.permuta
+                  ? "Parceiro VIP: o cupom pode ser usado quantas vezes for preciso. Validade, procedimentos e limite total de usos continuam valendo."
+                  : "O desconto é aplicado sobre o valor acima. As regras do cupom (validade, limite de usos, uma vez por cliente) são conferidas ao salvar."
+              }
             >
               <Select id="ap-coupon" value={couponCode} onChange={(e) => chooseCoupon(e.target.value)}>
                 <option value="">Sem cupom</option>

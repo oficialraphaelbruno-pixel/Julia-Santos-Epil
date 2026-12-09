@@ -108,6 +108,8 @@ export interface Client {
   photo_path: string | null;
   blocked_at: string | null;
   blocked_reason: string | null;
+  /** Cliente permuta (parceria): cupom liberado sem limite no agendamento manual. */
+  permuta?: boolean;
 }
 
 /** Serviço extra adicionado por oferta (order bump). */

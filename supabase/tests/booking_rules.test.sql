@@ -835,6 +835,35 @@ begin
   perform set_config('request.jwt.claims', '', true);
   raise notice 'OK cupom no agendamento pelo painel';
 end $$;
+-- Cliente permuta: o mesmo cupom quantas vezes for preciso no painel
+do $$
+declare
+  v_s timestamptz := (((select d from t_ctx) + 3) + time '09:00') at time zone 'America/Sao_Paulo';
+  v_id uuid;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+  insert into public.clients (id, business_id, full_name, phone, permuta)
+  values ('00000000-0000-0000-0000-0000000cc002', '00000000-0000-0000-0000-00000000000b', 'Parceira Permuta', '5531999996002', true);
+  for i in 0..2 loop
+    v_id := public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', null, '00000000-0000-0000-0000-0000000000c2',
+            '00000000-0000-0000-0000-0000000cc002', null, v_s + make_interval(hours => i), 'confirmed', 5000, null, true, 'PAINEL10');
+    assert (select coupon_code from public.appointments where id = v_id) = 'PAINEL10', 'permuta deveria usar o cupom de novo';
+  end loop;
+  -- cliente comum continua com "uma vez por cliente"
+  insert into public.clients (id, business_id, full_name, phone)
+  values ('00000000-0000-0000-0000-0000000cc003', '00000000-0000-0000-0000-00000000000b', 'Cliente Comum', '5531999996003');
+  perform public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', null, '00000000-0000-0000-0000-0000000000c2',
+          '00000000-0000-0000-0000-0000000cc003', null, v_s + interval '4 hours', 'confirmed', 5000, null, true, 'PAINEL10');
+  begin
+    perform public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', null, '00000000-0000-0000-0000-0000000000c2',
+            '00000000-0000-0000-0000-0000000cc003', null, v_s + interval '5 hours', 'confirmed', 5000, null, true, 'PAINEL10');
+    raise exception 'FALHOU: cliente comum reutilizou cupom';
+  exception when others then
+    if sqlerrm <> 'CUPOM_JA_UTILIZADO' then raise; end if;
+  end;
+  perform set_config('request.jwt.claims', '', true);
+  raise notice 'OK cliente permuta usa o cupom quantas vezes for preciso';
+end $$;
 -- quem não é da empresa não usa a função
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);

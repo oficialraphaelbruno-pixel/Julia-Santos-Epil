@@ -10,7 +10,7 @@ import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { cleanVisitorName, type MelAction } from "@/lib/mel-prompt";
 import { cn } from "@/lib/utils";
 
-type Kind = "askName" | "menu" | "services" | "bookingServices" | "slots" | "contact" | "referral" | "welcomeBack";
+type Kind = "askName" | "menu" | "services" | "bookingServices" | "slots" | "contact" | "referral" | "welcomeBack" | "farewell";
 interface Msg {
   role: "user" | "assistant";
   content: string;
@@ -246,6 +246,23 @@ export function MelWidget({
     } finally {
       setLoadingSlots(false);
     }
+  }
+
+  /** Despedida acolhedora (sem gastar a IA). Oferece os cupons por e-mail só a quem ainda não se inscreveu. */
+  function farewell() {
+    const offer = !subscribed;
+    push(
+      { role: "user", content: "Era só isso, obrigada!", local: true },
+      {
+        role: "assistant",
+        content:
+          `Eu que agradeço${greetName}! 💛 Foi um prazer conversar com você. Sempre que surgir uma dúvida, é só me chamar por aqui. Até breve! ✨` +
+          (offer ? "\n\nSe quiser, deixe seu e-mail aqui embaixo para receber nossos cupons e novidades em primeira mão. 🌸" : ""),
+        local: true,
+        kind: "farewell",
+        ...(offer ? { actions: ["novidades" as MelAction] } : {}),
+      },
+    );
   }
 
   function submit() {
@@ -517,7 +534,7 @@ export function MelWidget({
                         >
                           Tenho outra dúvida
                         </Chip>
-                        <Chip onClick={() => ask("Era só isso, obrigada!")} testId="mel-era-so-isso">
+                        <Chip onClick={farewell} testId="mel-era-so-isso">
                           Era só isso, obrigada
                         </Chip>
                       </div>

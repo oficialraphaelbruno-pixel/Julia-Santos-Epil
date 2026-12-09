@@ -96,6 +96,28 @@ await step("C4", "Editar o agendamento mantém o cupom; remover volta ao valor c
   return row;
 });
 
+await step("C5", "Etiqueta ⭐ Parceiro VIP na ficha libera o mesmo cupom quantas vezes for preciso", async () => {
+  await p.goto(`${BASE}/admin/clientes/${client}`);
+  await p.getByRole("button", { name: "Editar" }).click();
+  await p.getByTestId("cl-permuta").locator("input").check();
+  await p.getByRole("button", { name: "Salvar cliente" }).click();
+  await p.getByTestId("badge-permuta").first().waitFor({ timeout: 10000 });
+  if (sql(`select permuta from clients where id='${client}'`) !== "t") throw new Error("permuta não salvou");
+  for (const hora of ["15:00", "16:00"]) {
+    await openNew();
+    await p.getByTestId("badge-permuta").waitFor();
+    await p.fill("#ap-time", hora);
+    await p.selectOption("#ap-coupon", CODE);
+    await p.getByRole("button", { name: "Criar agendamento" }).click();
+    await p.waitForURL(/\/admin\/agenda\/[0-9a-f-]{36}$/, { timeout: 15000 });
+  }
+  const n = sql(`select count(*) from appointments where client_id='${client}' and coupon_code='${CODE}'`);
+  if (n !== "2") throw new Error(`usos com cupom: ${n}`);
+  await p.goto(`${BASE}/admin/clientes?filtro=permuta`);
+  await p.getByText(`Gabriella ${stamp}`).waitFor();
+  return `${n} usos do cupom · filtro Parceiro VIP ok`;
+});
+
 await browser.close();
 // limpeza
 sql(`delete from appointments where client_id='${client}'`);

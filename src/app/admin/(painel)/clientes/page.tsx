@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Ban, Cake, ChevronRight, Plus, Repeat, Search, UserX, Users } from "lucide-react";
+import { Ban, Cake, ChevronRight, Plus, Repeat, Search, Star, UserX, Users } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty";
@@ -26,6 +26,7 @@ interface Row {
   birthday: string | null;
   photo_path: string | null;
   blocked_at: string | null;
+  permuta: boolean;
 }
 
 const FILTERS = [
@@ -34,6 +35,7 @@ const FILTERS = [
   { key: "inativas", label: "Inativas (90+ dias)", icon: UserX },
   { key: "aniversariantes", label: "Aniversariantes do mês", icon: Cake },
   { key: "bloqueadas", label: "Bloqueadas", icon: Ban },
+  { key: "permuta", label: "Parceiro VIP", icon: Star },
 ];
 
 export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ q?: string; filtro?: string }> }) {
@@ -43,7 +45,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
 
   let query = supabase
     .from("client_overview")
-    .select("id, full_name, phone, last_visit, next_appointment, completed_count, total_spent_cents, created_at, birthday, photo_path, blocked_at")
+    .select("id, full_name, phone, last_visit, next_appointment, completed_count, total_spent_cents, created_at, birthday, photo_path, blocked_at, permuta")
     .eq("business_id", business.id)
     .not("phone", "like", "00%") // clientes com dados apagados (LGPD) não aparecem
     .order("full_name")
@@ -59,6 +61,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
     query = query.lt("last_visit", new Date(nowMs() - 90 * 864e5).toISOString()).is("next_appointment", null);
   }
   if (filtro === "bloqueadas") query = query.not("blocked_at", "is", null);
+  if (filtro === "permuta") query = query.eq("permuta", true);
   if (filtro === "aniversariantes") query = query.not("birthday", "is", null);
   const { data } = await query;
   const today = todayKey(tz);
@@ -131,6 +134,11 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium text-ink">
                   <span className="truncate">{c.full_name}</span>
+                  {c.permuta ? (
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800" data-testid="badge-permuta">
+                      ⭐ Parceiro VIP
+                    </span>
+                  ) : null}
                   {c.blocked_at ? (
                     <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700" data-testid="badge-bloqueada">
                       Bloqueada
