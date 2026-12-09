@@ -16,17 +16,17 @@ export const TEMPLATE_LABELS: Record<TemplateKey, string> = {
 /** Modelos padrão. Variáveis: {nome} {servico} {data} {horario} {empresa} {link} {sinal} {pix} {orientacoes} */
 export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
   confirmacao:
-    "Olá, {nome}! ✨\nSeu agendamento na {empresa} foi confirmado!\nServiço: {servico}\nData: {data}\nHorário: {horario}\nEsperamos por você! 💛",
+    "Olá, {nome}! ✨\nSeu agendamento na {empresa} foi confirmado!\nProcedimento: {servico}\nData: {data}\nHorário: {horario}\nEsperamos por você! 💛",
   lembrete:
-    "Olá, {nome}! 💛\nPassando para lembrar do seu atendimento na {empresa}.\nServiço: {servico}\nData: {data}\nHorário: {horario}\nAté breve! ✨",
+    "Olá, {nome}! 💛\nPassando para lembrar do seu atendimento na {empresa}.\nProcedimento: {servico}\nData: {data}\nHorário: {horario}\nAté breve! ✨",
   cancelamento:
-    "Olá, {nome}!\nSeu agendamento na {empresa} foi cancelado.\nServiço: {servico}\nData: {data}\nHorário: {horario}\nQuando quiser, é só agendar um novo horário. 💛",
+    "Olá, {nome}!\nSeu agendamento na {empresa} foi cancelado.\nProcedimento: {servico}\nData: {data}\nHorário: {horario}\nQuando quiser, é só agendar um novo horário. 💛",
   reagendamento:
-    "Olá, {nome}! ✨\nSeu agendamento na {empresa} foi reagendado.\nServiço: {servico}\nNova data: {data}\nNovo horário: {horario}\nEsperamos por você! 💛",
+    "Olá, {nome}! ✨\nSeu agendamento na {empresa} foi reagendado.\nProcedimento: {servico}\nNova data: {data}\nNovo horário: {horario}\nEsperamos por você! 💛",
   recebido:
-    "Olá, {nome}! ✨\nRecebemos seu pedido de agendamento na {empresa}.\nServiço: {servico}\nData: {data}\nHorário: {horario}\nEm breve confirmaremos seu horário. 💛",
+    "Olá, {nome}! ✨\nRecebemos seu pedido de agendamento na {empresa}.\nProcedimento: {servico}\nData: {data}\nHorário: {horario}\nEm breve confirmaremos seu horário. 💛",
   sinal:
-    "Olá, {nome}! ✨\nSeu horário na {empresa} está reservado:\nServiço: {servico}\nData: {data}\nHorário: {horario}\n\nPara confirmar, envie o sinal de {sinal} via Pix:\n{pix}\n\nDepois é só mandar o comprovante por aqui. 💛",
+    "Olá, {nome}! ✨\nSeu horário na {empresa} está reservado:\nProcedimento: {servico}\nData: {data}\nHorário: {horario}\n\nPara confirmar, envie o sinal de {sinal} via Pix:\n{pix}\n\nDepois é só mandar o comprovante por aqui. 💛",
   orientacoes_pre:
     "Olá, {nome}! 💛\nSeguem as orientações para o seu atendimento de {servico} em {data} às {horario}:\n\n{orientacoes}\n\nQualquer dúvida, estou por aqui. ✨",
   orientacoes_pos:

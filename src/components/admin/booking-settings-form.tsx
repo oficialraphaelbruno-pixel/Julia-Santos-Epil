@@ -10,6 +10,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { BookingSettings } from "@/lib/types";
 import { PIX_KEY_TYPE_LABEL, formatPixKey } from "@/lib/pix";
+import { FIXED_SLOT_OPTIONS, fixedSlotLabel } from "@/lib/booking-slot";
 
 function Toggle({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
   return (
@@ -34,6 +35,7 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
       minAdvanceHours: settings.min_advance_minutes / 60,
       maxAdvanceDays: settings.max_advance_days,
       slotInterval: settings.slot_interval_minutes,
+      fixedSlot: settings.fixed_slot_minutes ?? 0,
       allowCancel: settings.allow_client_cancel,
       cancelMinHours: settings.cancel_min_hours,
       allowReschedule: settings.allow_client_reschedule,
@@ -51,6 +53,7 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
       depositInstructions: settings.deposit_instructions ?? "",
     },
   });
+  const fixedSlot = form.watch("fixedSlot");
   const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled") => (
     <Controller control={form.control} name={name} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!canEdit} />} />
   );
@@ -99,7 +102,24 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
         <Field label="Reagendamento online até (horas antes)" htmlFor="bs-resch">
           <Input id="bs-resch" type="number" min={0} max={720} disabled={!canEdit} {...form.register("rescheduleMinHours")} />
         </Field>
-        <Field label="Intervalo entre horários exibidos" htmlFor="bs-step">
+        <Field
+          label="Duração de cada horário na agenda"
+          htmlFor="bs-fixed"
+          hint="Com horário fixo, os horários aparecem de hora em hora (ex.: 9h, 10h, 11h) e cada agendamento ocupa esse tempo, seja qual for o procedimento."
+        >
+          <Select id="bs-fixed" data-testid="fixed-slot" disabled={!canEdit} {...form.register("fixedSlot")}>
+            {FIXED_SLOT_OPTIONS.map((m) => (
+              <option key={m} value={m}>
+                {fixedSlotLabel(m)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field
+          label="Intervalo entre horários exibidos"
+          htmlFor="bs-step"
+          hint={Number(fixedSlot) > 0 ? "Com horário fixo ligado, este intervalo não é usado: os horários seguem a duração fixa." : undefined}
+        >
           <Select id="bs-step" disabled={!canEdit} {...form.register("slotInterval")}>
             {[5, 10, 15, 20, 30, 45, 60].map((m) => (
               <option key={m} value={m}>

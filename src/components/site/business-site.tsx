@@ -15,7 +15,7 @@ import { formatPhone } from "@/lib/phone";
 import { whatsappLink } from "@/lib/whatsapp";
 
 const STEPS = [
-  { icon: Sparkles, title: "Escolha o serviço", text: "Veja os serviços disponíveis, a duração e o valor de cada um." },
+  { icon: Sparkles, title: "Escolha o procedimento", text: "Veja os procedimentos disponíveis, a duração e o valor de cada um." },
   { icon: CalendarHeart, title: "Escolha data e horário", text: "O calendário mostra somente horários realmente livres." },
   { icon: UserRound, title: "Informe seus dados", text: "Nome e WhatsApp. Não é preciso criar conta nem senha." },
   { icon: CalendarCheck, title: "Pronto!", text: "Você recebe um número de referência e um link para gerenciar seu horário." },
@@ -155,14 +155,14 @@ export function BusinessSite({
         <section id="servicos" className="grain scroll-mt-20 py-20 sm:py-28">
           <div className="mx-auto max-w-6xl px-5 sm:px-8">
             <div className="text-center">
-              <p className="ornament">Nossos serviços</p>
+              <p className="ornament">Nossos procedimentos</p>
               <h2 className="mt-5 text-4xl text-ink sm:text-5xl">Cuidado em cada detalhe</h2>
             </div>
 
             {services.length === 0 ? (
               <div className="mx-auto mt-12 max-w-lg rounded-3xl border border-line bg-white/80 p-8 text-center shadow-soft">
-                <p className="font-display text-xl text-ink">Serviços em breve</p>
-                <p className="mt-2 text-sm text-muted">Para informações sobre serviços e valores, fale conosco pelo WhatsApp.</p>
+                <p className="font-display text-xl text-ink">Procedimentos em breve</p>
+                <p className="mt-2 text-sm text-muted">Para informações sobre procedimentos e valores, fale conosco pelo WhatsApp.</p>
                 {wa ? (
                   <Button asChild variant="whatsapp" className="mt-6">
                     <a href={wa} target="_blank" rel="noopener noreferrer">
@@ -185,7 +185,7 @@ export function BusinessSite({
                 ))}
                 {uncategorized.length ? (
                   <div>
-                    {grouped.length ? <h3 className="mb-6 text-center font-display text-2xl text-gold-dark md:text-left">Outros serviços</h3> : null}
+                    {grouped.length ? <h3 className="mb-6 text-center font-display text-2xl text-gold-dark md:text-left">Outros procedimentos</h3> : null}
                     <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
                       {uncategorized.map((s) => (
                         <ServiceCard key={s.id} service={s} bookingHref={bookingHref} />

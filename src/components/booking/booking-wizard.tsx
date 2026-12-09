@@ -47,7 +47,7 @@ import { cn } from "@/lib/utils";
 import type { PublicBusiness, PublicOffer, PublicService, PublicSettings, ReferralInfo } from "@/lib/public-data";
 import type { Category } from "@/lib/types";
 
-const STEPS = ["Serviço", "Data", "Horário", "Seus dados", "Revisão"];
+const STEPS = ["Procedimento", "Data", "Horário", "Seus dados", "Revisão"];
 
 interface Props {
   business: PublicBusiness;
@@ -162,7 +162,7 @@ export function BookingWizard(props: Props) {
       .map((c) => ({ name: c.name, items: services.filter((s) => s.category_id === c.id) }))
       .filter((g) => g.items.length);
     const rest = services.filter((s) => !s.category_id || !categories.some((c) => c.id === s.category_id));
-    if (rest.length) groups.push({ name: groups.length ? "Outros serviços" : "", items: rest });
+    if (rest.length) groups.push({ name: groups.length ? "Outros procedimentos" : "", items: rest });
     return groups;
   }, [services, categories]);
 
@@ -219,7 +219,7 @@ export function BookingWizard(props: Props) {
       startsAt: slot.start,
       endsAt: slot.end,
     };
-    const waMsg = `Olá! Acabei de agendar pelo site ✨\nReferência: ${result.reference}\nServiço: ${service.name}\nData: ${formatDate(slot.start, tz)} às ${formatTime(slot.start, tz)}`;
+    const waMsg = `Olá! Acabei de agendar pelo site ✨\nReferência: ${result.reference}\nProcedimento: ${service.name}\nData: ${formatDate(slot.start, tz)} às ${formatTime(slot.start, tz)}`;
     return (
       <div className="animate-fade-up mx-auto max-w-xl text-center">
         <div className="mx-auto grid size-20 place-items-center rounded-full bg-[linear-gradient(135deg,#c9a35f,#92702e)] text-white shadow-lift">
@@ -383,10 +383,10 @@ export function BookingWizard(props: Props) {
       {/* ETAPA 1 — SERVIÇO */}
       {step === 0 ? (
         <section className="animate-fade-up">
-          <StepTitle icon={<Sparkles />} title="Escolha o serviço" />
+          <StepTitle icon={<Sparkles />} title="Escolha o procedimento" />
           {services.length === 0 ? (
             <p className="rounded-3xl border border-line bg-white p-8 text-center text-muted">
-              Nenhum serviço disponível para agendamento online no momento.
+              Nenhum procedimento disponível para agendamento online no momento.
             </p>
           ) : (
             <div className="space-y-8">
@@ -781,19 +781,19 @@ function Summary({
   const extrasMinutes = extras.reduce((t, o) => t + o.durationMinutes, 0);
   const mainPrice = coupon ? coupon.finalCents : service.price_cents;
   const rows = [
-    ["Serviço", extras.length ? [service.name, ...extras.map((o) => o.name)].join(" + ") : service.name],
+    ["Procedimento", extras.length ? [service.name, ...extras.map((o) => o.name)].join(" + ") : service.name],
     ["Data", `${formatDate(slot.start, tz)} (${formatLongDate(slot.start, tz).split(",")[0]})`],
     ["Horário", `${formatTime(slot.start, tz)} às ${formatTime(slot.end, tz)}`],
     ["Duração", formatDuration(service.duration_minutes + extrasMinutes)],
     ...(coupon
       ? [
-          [extras.length ? `Valor de ${service.name}` : "Valor do serviço", formatMoney(coupon.originalCents)],
+          [extras.length ? `Valor de ${service.name}` : "Valor do procedimento", formatMoney(coupon.originalCents)],
           [`Desconto (${coupon.code})`, `− ${formatMoney(coupon.discountCents)}`],
         ]
       : extras.length
         ? [[service.name, formatMoney(service.price_cents)]]
         : []),
-    ...(!coupon && referralDiscount > 0 && !extras.length ? [["Valor do serviço", formatMoney(service.price_cents)]] : []),
+    ...(!coupon && referralDiscount > 0 && !extras.length ? [["Valor do procedimento", formatMoney(service.price_cents)]] : []),
     ...(!coupon && referralDiscount > 0 ? [[referralLabel, `− ${formatMoney(referralDiscount)}`]] : []),
     ...extras.map((o) => [`${o.name} (oferta)`, formatMoney(o.priceCents)]),
     [coupon || extras.length || referralDiscount > 0 ? "Valor final" : "Valor", formatMoney(mainPrice + extrasPrice - (coupon ? 0 : referralDiscount))],

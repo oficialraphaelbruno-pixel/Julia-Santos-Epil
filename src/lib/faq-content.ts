@@ -85,7 +85,7 @@ export function autoAnswers(business: FaqBusiness, settings: FaqSettings | null)
   if (settings) {
     if (settings.deposit_enabled) {
       const parts = [
-        `Para garantir o seu horário, é pedido um sinal de ${settings.deposit_percent}% do valor do serviço, pago por Pix.`,
+        `Para garantir o seu horário, é pedido um sinal de ${settings.deposit_percent}% do valor do procedimento, pago por Pix.`,
         `Depois de agendar, o horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o pagamento do sinal.`,
         "O sinal faz parte do valor do atendimento. A chave Pix e os dados para pagamento aparecem no final do agendamento e no e-mail de confirmação.",
       ];
@@ -106,7 +106,7 @@ export function autoAnswers(business: FaqBusiness, settings: FaqSettings | null)
         category: "agendamento",
         question: "Como faço para agendar?",
         answer:
-          "Pelo próprio site, no botão “Agendar”: escolha o serviço, a data e um horário livre, e informe nome, WhatsApp e e-mail. Não é preciso criar conta. Ao final, você recebe a confirmação por e-mail com um link para consultar, remarcar ou cancelar o seu horário.",
+          "Pelo próprio site, no botão “Agendar”: escolha o procedimento, a data e um horário livre, e informe nome, WhatsApp e e-mail. Não é preciso criar conta. Ao final, você recebe a confirmação por e-mail com um link para consultar, remarcar ou cancelar o seu horário.",
         source: "Agendamento Online",
       });
     }
@@ -173,26 +173,26 @@ export function assistantKnowledge(input: {
     "Quem já agendou consulta, remarca ou cancela pelo link recebido no e-mail de confirmação ou na página “Consultar meu agendamento” (botão \"consultar\"), informando o e-mail ou WhatsApp e o nome completo usados no agendamento.",
   );
 
-  lines.push("\n# Serviços (preço e duração)");
+  lines.push("\n# Procedimentos (preço e duração)");
   for (const s of services) {
     lines.push(`- ${s.name}: ${formatMoney(s.price_cents)}, ${formatDuration(s.duration_minutes)}${s.description ? `. ${s.description.trim()}` : ""}`);
   }
 
   const pre = careByService(services, "pre");
   if (pre.length) {
-    lines.push("\n# Cuidados ANTES da epilação, por serviço");
+    lines.push("\n# Cuidados ANTES da epilação, por procedimento");
     for (const c of pre) lines.push(`## ${c.name}\n${c.text}`);
   }
   const pos = careByService(services, "pos");
   if (pos.length) {
-    lines.push("\n# Cuidados DEPOIS da epilação, por serviço");
+    lines.push("\n# Cuidados DEPOIS da epilação, por procedimento");
     for (const c of pos) lines.push(`## ${c.name}\n${c.text}`);
   }
 
   if (settings) {
     lines.push("\n# Pagamento e sinal");
     if (settings.deposit_enabled) {
-      lines.push(`Sinal de ${settings.deposit_percent}% do valor do serviço, por Pix. O horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o sinal. O sinal faz parte do valor do atendimento.`);
+      lines.push(`Sinal de ${settings.deposit_percent}% do valor do procedimento, por Pix. O horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o sinal. O sinal faz parte do valor do atendimento.`);
       if (settings.pix_key) {
         const type = PIX_KEY_TYPE_LABEL[settings.pix_key_type ?? ""] ?? "Pix";
         lines.push(`Chave Pix (${type}): ${formatPixKey(settings.pix_key, settings.pix_key_type)}`);

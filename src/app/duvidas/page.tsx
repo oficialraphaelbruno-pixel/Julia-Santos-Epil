@@ -97,7 +97,7 @@ export default async function FaqPage() {
               {s.care.length ? (
                 <div className="mt-6">
                   <p className="mb-3 flex items-center gap-2 text-sm font-medium uppercase tracking-[0.16em] text-gold-dark">
-                    <Sparkles className="size-4" /> {s.key === "pre" ? "Como se preparar, por serviço" : "Cuidados depois, por serviço"}
+                    <Sparkles className="size-4" /> {s.key === "pre" ? "Como se preparar, por procedimento" : "Cuidados depois, por procedimento"}
                   </p>
                   <div className="space-y-3" data-testid={`care-${s.key}`}>
                     {s.care.map((c) => (

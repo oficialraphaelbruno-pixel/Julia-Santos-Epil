@@ -175,7 +175,7 @@ export function SkinQuiz({
             </div>
           ) : null}
           <Link href="/duvidas#pre" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-champagne/70 bg-white px-5 py-2 text-center text-[14px] font-medium text-gold-dark" data-testid="quiz-cuidados">
-            <Sparkles className="size-4 shrink-0" /> Cuidados antes e depois de cada serviço
+            <Sparkles className="size-4 shrink-0" /> Cuidados antes e depois de cada procedimento
           </Link>
         </div>
 

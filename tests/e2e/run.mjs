@@ -259,7 +259,7 @@ await step("TESTE 9", "Botão de WhatsApp abre a conversa com a mensagem persona
   const url = new URL(href);
   const text = url.searchParams.get("text");
   if (url.hostname !== "wa.me" || !/^\/553198888000\d$/.test(url.pathname)) throw new Error(`link inesperado: ${href}`);
-  if (!text.includes("Seu agendamento na Julia Santos Epil foi confirmado!") || !text.includes(`Serviço: ${SERVICE}`)) throw new Error("mensagem incompleta");
+  if (!text.includes("Seu agendamento na Julia Santos Epil foi confirmado!") || !text.includes(`Procedimento: ${SERVICE}`)) throw new Error("mensagem incompleta");
   const target = await ap.getByTestId("wa-confirmacao").getAttribute("target");
   if (target !== "_blank") throw new Error("deveria abrir em nova aba");
   return `${url.origin}${url.pathname} + mensagem de confirmação preenchida`;

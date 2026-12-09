@@ -8,6 +8,7 @@ import { normalizeBrazilPhone } from "@/lib/phone";
 import { SUPABASE_URL } from "@/lib/env";
 import { normalizePixKey } from "@/lib/pix";
 import { zodFieldErrors, type ActionResult } from "@/lib/action";
+import { FIXED_SLOT_OPTIONS } from "@/lib/booking-slot";
 
 const text = (max: number) => z.string().trim().max(max).optional().default("").transform((v) => (v ? v : null));
 const url = z
@@ -30,6 +31,8 @@ const bookingSchema = z.object({
   minAdvanceHours: z.coerce.number().min(0).max(336),
   maxAdvanceDays: z.coerce.number().int().min(1).max(365),
   slotInterval: z.coerce.number().int().refine((v) => [5, 10, 15, 20, 30, 45, 60].includes(v)),
+  // 0 = conforme a duração do procedimento; senão, horário fixo em minutos
+  fixedSlot: z.coerce.number().int().refine((v) => FIXED_SLOT_OPTIONS.includes(v)).default(60),
   allowCancel: z.boolean(),
   cancelMinHours: z.coerce.number().int().min(0).max(720),
   allowReschedule: z.boolean(),
@@ -77,6 +80,7 @@ export async function saveBookingSettingsAction(input: BookingSettingsInput): Pr
         min_advance_minutes: Math.round(v.minAdvanceHours * 60),
         max_advance_days: v.maxAdvanceDays,
         slot_interval_minutes: v.slotInterval,
+        fixed_slot_minutes: v.fixedSlot > 0 ? v.fixedSlot : null,
         allow_client_cancel: v.allowCancel,
         cancel_min_hours: v.cancelMinHours,
         allow_client_reschedule: v.allowReschedule,

@@ -51,7 +51,7 @@ export default async function ManageBookingPage({ params }: { params: Promise<{ 
           </div>
           <dl className="mt-4 space-y-3 text-[15px]">
             {[
-              ["Serviço", b.service_name],
+              ["Procedimento", b.service_name],
               ["Data", `${formatDate(b.starts_at, tz)} — ${formatLongDate(b.starts_at, tz).split(",")[0]}`],
               ["Horário", `${formatTime(b.starts_at, tz)} às ${formatTime(b.ends_at, tz)}`],
               ["Duração", formatDuration(b.duration_minutes)],

@@ -720,4 +720,60 @@ begin
   raise notice 'OK auditoria de agendamentos registrada';
 end $$;
 
+
+-- Horário fixo de 1 hora: grade de hora em hora e cada agendamento ocupa 1h, seja qual for o procedimento
+update public.booking_settings set fixed_slot_minutes = 60, slot_interval_minutes = 15, min_advance_minutes = 0, online_enabled = true
+ where business_id = '00000000-0000-0000-0000-00000000000b';
+insert into public.services (id, business_id, name, price_cents, duration_minutes, prep_minutes, buffer_after_minutes)
+values ('00000000-0000-0000-0000-0000000000c9', '00000000-0000-0000-0000-00000000000b', 'Longo B', 9000, 120, 10, 10);
+do $$
+declare
+  v_day date := (select d from t_ctx) + 1;
+  v_n int; v_bad int; v_r record; v_a public.appointments%rowtype; v_id uuid;
+  v_s timestamptz := (((select d from t_ctx) + 1) + time '13:00') at time zone 'America/Sao_Paulo';
+begin
+  -- 09–12 e 13–18 de hora em hora = 3 + 5 = 8, para o serviço de 30 min e para o de 120 min
+  select count(*), count(*) filter (where slot_end - slot_start <> interval '1 hour'
+                                       or extract(minute from slot_start at time zone 'America/Sao_Paulo') <> 0)
+    into v_n, v_bad
+    from public.get_available_slots_v2('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000c9', v_day, 0, null, true);
+  assert v_n = 8 and v_bad = 0, format('horário fixo: esperava 8 horários cheios de 1h, obtive %s (%s fora do padrão)', v_n, v_bad);
+  select count(*) into v_n
+    from public.get_available_slots_v2('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000c2', v_day, 0, null, true);
+  assert v_n = 8, format('horário fixo (30 min): esperava 8, obtive %s', v_n);
+
+  select * into v_r from public.create_online_booking_v4('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000c9',
+         v_s, 'Cliente Fixo', '5531999997001', null, false, null, 'hash-fixo-1');
+  select * into v_a from public.appointments where id = v_r.appointment_id;
+  assert v_a.ends_at - v_a.starts_at = interval '1 hour', 'agendamento deveria ocupar 1 hora';
+  assert v_a.duration_minutes = 120 and v_a.prep_minutes = 0 and v_a.buffer_after_minutes = 0, 'duração/folgas inesperadas';
+  -- o horário seguinte (14:00) continua livre, mesmo o procedimento sendo de 2h
+  select * into v_r from public.create_online_booking_v4('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000c2',
+         v_s + interval '1 hour', 'Cliente Fixo 2', '5531999997002', null, false, null, 'hash-fixo-2');
+  assert v_r.appointment_id is not null, 'deveria aceitar o horário das 14:00';
+  -- 13:30 não existe na grade
+  begin
+    perform public.create_online_booking_v4('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000c2',
+           v_s + interval '3 hours 30 minutes', 'Cliente Fixo 3', '5531999997003', null, false, null, 'hash-fixo-3');
+    raise exception 'FALHOU: aceitou horário fora da grade de 1h';
+  exception when others then
+    if sqlerrm like 'FALHOU%' then raise; end if;
+  end;
+  -- painel: agendamento manual também ocupa 1h
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+  v_id := public.admin_save_appointment(
+    '00000000-0000-0000-0000-00000000000b', null, '00000000-0000-0000-0000-0000000000c9', v_a.client_id, null,
+    v_s + interval '4 hours', 'confirmed', null, null, false);
+  select * into v_a from public.appointments where id = v_id;
+  assert v_a.ends_at - v_a.starts_at = interval '1 hour', 'agendamento do painel deveria ocupar 1 hora';
+  perform set_config('request.jwt.claims', '', true);
+  -- desligando o horário fixo, volta a usar a duração do procedimento
+  update public.booking_settings set fixed_slot_minutes = null where business_id = '00000000-0000-0000-0000-00000000000b';
+  select count(*) into v_n
+    from public.get_available_slots_v2('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000c9', v_day, 0, null, true)
+   where slot_end - slot_start = interval '2 hours';
+  assert v_n > 0, 'sem horário fixo deveria usar 2h do procedimento';
+  raise notice 'OK horário fixo de 1 hora (site e painel)';
+end $$;
+
 rollback;

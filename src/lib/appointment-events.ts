@@ -227,7 +227,7 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
       title: SUBJECTS[key],
       message: preCare ? `${text}\n\nOrientações para o seu atendimento:\n${preCare}` : text,
       details: [
-        ["Serviço", a.service_name],
+        ["Procedimento", a.service_name],
         ["Data", formatDate(a.starts_at, tz)],
         ["Horário", `${formatTime(a.starts_at, tz)} às ${formatTime(a.ends_at, tz)}`],
         ["Duração", formatDuration(a.duration_minutes)],

@@ -146,7 +146,7 @@ await step("C1", "Pedido de contato: pessoa indecisa deixa nome e WhatsApp; o pe
   const form = p.getByTestId("mel-contato-form");
   if ((await form.getByLabel("Seu nome").inputValue()) !== "Fernanda") throw new Error("nome não veio preenchido");
   await form.getByLabel("WhatsApp com DDD").fill(`(${leadPhone.slice(0, 2)}) ${leadPhone.slice(2, 7)}-${leadPhone.slice(7)}`);
-  await form.getByLabel("Serviço de interesse").selectOption(svcName);
+  await form.getByLabel("Procedimento de interesse").selectOption(svcName);
   if (!(await form.getByTestId("mel-contato-enviar").isDisabled())) throw new Error("enviou sem autorização");
   await form.getByTestId("mel-contato-consentimento").check();
   await form.getByTestId("mel-contato-enviar").click();

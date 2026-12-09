@@ -37,7 +37,7 @@ export function ServiceCard({ service, bookingHref }: { service: PublicService; 
             <span className="font-display text-2xl text-gold-dark">{formatMoney(service.price_cents)}</span>
           </div>
           <Button asChild variant="outline" className="mt-5 w-full">
-            <Link href={`${bookingHref}?servico=${service.id}`}>Agendar este serviço</Link>
+            <Link href={`${bookingHref}?servico=${service.id}`}>Agendar este procedimento</Link>
           </Button>
         </div>
       </div>

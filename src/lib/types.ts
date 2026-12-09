@@ -39,6 +39,8 @@ export interface BookingSettings {
   min_advance_minutes: number;
   max_advance_days: number;
   slot_interval_minutes: number;
+  /** Horário fixo por agendamento (min). null = usa a duração do procedimento. */
+  fixed_slot_minutes: number | null;
   allow_client_cancel: boolean;
   cancel_min_hours: number;
   allow_client_reschedule: boolean;

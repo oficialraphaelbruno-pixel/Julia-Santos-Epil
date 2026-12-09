@@ -204,7 +204,7 @@ export interface MelAvailability {
 }
 
 export async function melAvailabilityAction(slug: string, serviceId: string): Promise<{ ok: true; data: MelAvailability } | { ok: false; error: string }> {
-  if (!z.uuid().safeParse(serviceId).success || !z.string().min(1).max(60).safeParse(slug).success) return { ok: false, error: "Serviço inválido." };
+  if (!z.uuid().safeParse(serviceId).success || !z.string().min(1).max(60).safeParse(slug).success) return { ok: false, error: "Procedimento inválido." };
   if (!(await checkRateLimit("mel-horarios", 20, 600))) return { ok: false, error: "Muitas consultas seguidas. Tente de novo em alguns minutos." };
   const business = await getPublicBusiness(slug);
   if (!business) return { ok: false, error: "Indisponível no momento." };
@@ -216,7 +216,7 @@ export async function melAvailabilityAction(slug: string, serviceId: string): Pr
     .eq("status", "active")
     .eq("show_online", true)
     .maybeSingle();
-  if (!service) return { ok: false, error: "Serviço indisponível para agendamento online." };
+  if (!service) return { ok: false, error: "Procedimento indisponível para agendamento online." };
   const tz = business.timezone;
   const today = todayKey(tz);
   const days = (await getAvailableDaysAction(slug, serviceId, today, addDaysKey(today, 45))).sort().slice(0, 3);
@@ -283,7 +283,7 @@ export async function melContactAction(input: z.input<typeof contactSchema>): Pr
   const ownerEmail = business.email;
   if (ownerEmail && emailConfig().configured) {
     const lines = [`${p.data.name} pediu pela assistente para ser chamada no WhatsApp ${formatPhone(phone)}.`];
-    if (p.data.service) lines.push(`Serviço de interesse: ${p.data.service}`);
+    if (p.data.service) lines.push(`Procedimento de interesse: ${p.data.service}`);
     if (note) lines.push(`Última pergunta: “${note}”`);
     after(async () => {
       await sendEmail({
@@ -297,7 +297,7 @@ export async function melContactAction(input: z.input<typeof contactSchema>): Pr
           details: [
             ["Nome", p.data.name],
             ["WhatsApp", formatPhone(phone)],
-            ...(p.data.service ? ([["Serviço", p.data.service]] as [string, string][]) : []),
+            ...(p.data.service ? ([["Procedimento", p.data.service]] as [string, string][]) : []),
           ],
           ctaLabel: "Abrir o follow-up no painel",
           ctaUrl: `${SITE_URL}/admin/follow-up`,

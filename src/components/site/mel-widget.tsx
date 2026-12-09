@@ -239,7 +239,7 @@ export function MelWidget({
   }
 
   const askBookingService = () =>
-    push({ role: "assistant", content: `Claro${greetName}! Para qual serviço você quer ver os horários?`, local: true, kind: "bookingServices" });
+    push({ role: "assistant", content: `Claro${greetName}! Para qual procedimento você quer ver os horários?`, local: true, kind: "bookingServices" });
   const askContact = () =>
     push({
       role: "assistant",
@@ -674,8 +674,8 @@ function ContactBox({
       </p>
       <input className={field} placeholder="Seu nome" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Seu nome" required />
       <input className={field} type="tel" inputMode="tel" autoComplete="tel" placeholder="WhatsApp com DDD" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="WhatsApp com DDD" required />
-      <select className={field} value={service} onChange={(e) => setService(e.target.value)} aria-label="Serviço de interesse">
-        <option value="">Serviço de interesse (opcional)</option>
+      <select className={field} value={service} onChange={(e) => setService(e.target.value)} aria-label="Procedimento de interesse">
+        <option value="">Procedimento de interesse (opcional)</option>
         {services.map((s) => (
           <option key={s.id} value={s.name}>
             {s.name}

@@ -60,7 +60,7 @@ describe("WhatsApp", () => {
       empresa: "Julia Santos Epil",
     });
     expect(msg).toBe(
-      "Olá, Maria! ✨\nSeu agendamento na Julia Santos Epil foi confirmado!\nServiço: Epilação\nData: 07/11/2026\nHorário: 09:00\nEsperamos por você! 💛",
+      "Olá, Maria! ✨\nSeu agendamento na Julia Santos Epil foi confirmado!\nProcedimento: Epilação\nData: 07/11/2026\nHorário: 09:00\nEsperamos por você! 💛",
     );
   });
   it("monta a mensagem de lembrete oficial", () => {

@@ -72,7 +72,7 @@ export function ConsultBookings({
                 </div>
                 <dl className="mt-4 space-y-3 text-[15px]">
                   {[
-                    ["Serviço", b.serviceName],
+                    ["Procedimento", b.serviceName],
                     ["Data", `${formatDate(b.startsAt, tz)} — ${formatLongDate(b.startsAt, tz).split(",")[0]}`],
                     ["Horário", `${formatTime(b.startsAt, tz)} às ${formatTime(b.endsAt, tz)}`],
                     ["Duração", formatDuration(minutes)],
