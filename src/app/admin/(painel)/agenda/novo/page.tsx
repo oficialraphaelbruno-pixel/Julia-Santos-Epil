@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/admin/page-header";
 import { AppointmentForm } from "@/components/admin/appointment-form";
 import { requireAdmin } from "@/lib/auth";
-import { getProfessionals } from "@/lib/admin-data";
+import { getCouponOptions, getProfessionals } from "@/lib/admin-data";
 import { centsToInput, todayKey } from "@/lib/format";
 import type { Service } from "@/lib/types";
 
@@ -15,9 +15,10 @@ export default async function NewAppointmentPage({
 }) {
   const sp = await searchParams;
   const ctx = await requireAdmin();
-  const [{ data: services }, professionals] = await Promise.all([
+  const [{ data: services }, professionals, coupons] = await Promise.all([
     ctx.supabase.from("services").select("*").eq("business_id", ctx.business.id).neq("status", "archived").order("name"),
     getProfessionals(ctx),
+    getCouponOptions(ctx),
   ]);
   let client = null;
   if (sp.cliente) {
@@ -38,6 +39,7 @@ export default async function NewAppointmentPage({
           services={(services ?? []) as Service[]}
           professionals={professionals}
           tz={ctx.business.timezone}
+          coupons={coupons}
           initial={{
             serviceId: svc?.id ?? "",
             client,

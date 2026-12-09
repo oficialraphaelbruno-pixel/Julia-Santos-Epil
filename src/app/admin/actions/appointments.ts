@@ -24,6 +24,7 @@ const appointmentSchema = z.object({
   price: z.string().optional().default(""),
   notes: z.string().trim().max(1000).optional().default(""),
   allowOutsideHours: z.boolean().optional().default(false),
+  couponCode: z.string().trim().max(30).optional().default(""),
 });
 export type AppointmentInput = z.input<typeof appointmentSchema>;
 
@@ -47,7 +48,7 @@ export async function saveAppointmentAction(input: AppointmentInput): Promise<Ac
       const { data: prev } = await ctx.supabase.from("appointments").select("starts_at, status").eq("id", v.id).maybeSingle();
       previous = prev;
     }
-    const { data, error } = await ctx.supabase.rpc("admin_save_appointment", {
+    const { data, error } = await ctx.supabase.rpc("admin_save_appointment_v2", {
       p_business_id: ctx.business.id,
       p_appointment_id: v.id ?? null,
       p_service_id: v.serviceId,
@@ -58,8 +59,16 @@ export async function saveAppointmentAction(input: AppointmentInput): Promise<Ac
       p_price_cents: priceCents,
       p_notes: v.notes,
       p_allow_outside_hours: v.allowOutsideHours,
+      p_coupon_code: v.couponCode,
     });
-    if (error) return { ok: false, error: friendlyDbError(error.message) };
+    if (error) {
+      // No painel, quem já usou o cupom é a cliente (não a Julia).
+      if (error.message.includes("CUPOM_JA_UTILIZADO")) {
+        return { ok: false, error: "Esta cliente já usou este cupom.", fieldErrors: { couponCode: "Já usado por esta cliente" } };
+      }
+      const msg = friendlyDbError(error.message);
+      return { ok: false, error: msg, fieldErrors: error.message.includes("CUPOM_") ? { couponCode: msg } : undefined };
+    }
     const id = data as string;
     const newStart = localToUtcIso(v.date, v.time, ctx.business.timezone);
     let event: AppointmentEvent = "update";

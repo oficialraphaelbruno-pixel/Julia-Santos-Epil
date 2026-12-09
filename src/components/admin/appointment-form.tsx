@@ -3,17 +3,17 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Search, UserPlus, X } from "lucide-react";
+import { Loader2, Search, TicketPercent, UserPlus, X } from "lucide-react";
 import { adminSlotsAction, saveAppointmentAction } from "@/app/admin/actions/appointments";
 import { searchClientsAction } from "@/app/admin/actions/clients";
 import { ClientForm } from "@/components/admin/client-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
-import { centsToInput, formatDuration, formatMoney, formatTime } from "@/lib/format";
+import { centsToInput, formatDuration, formatMoney, formatTime, parseMoneyToCents } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import { STATUS_LABEL, type AppointmentStatus } from "@/lib/constants";
-import type { Professional, Service } from "@/lib/types";
+import type { CouponOption, Professional, Service } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 interface ClientLite {
@@ -32,6 +32,20 @@ export interface AppointmentFormValues {
   status: AppointmentStatus;
   price: string;
   notes: string;
+  /** Cupom já aplicado (ao editar). */
+  couponCode?: string;
+  /** Valor sem o desconto do cupom já aplicado (ao editar). */
+  originalPrice?: string;
+}
+
+function couponDiscount(c: CouponOption, baseCents: number) {
+  const d = c.discount_type === "percent" ? Math.round((baseCents * c.discount_value) / 100) : c.discount_value;
+  return Math.max(0, Math.min(d, baseCents));
+}
+
+function couponLabel(c: CouponOption) {
+  const off = c.discount_type === "percent" ? `${c.discount_value}% de desconto` : `${formatMoney(c.discount_value)} de desconto`;
+  return `${c.code} — ${off}${c.description ? ` · ${c.description}` : ""}`;
 }
 
 export function AppointmentForm({
@@ -39,11 +53,13 @@ export function AppointmentForm({
   services,
   professionals,
   tz,
+  coupons = [],
 }: {
   initial: AppointmentFormValues;
   services: Service[];
   professionals: Professional[];
   tz: string;
+  coupons?: CouponOption[];
 }) {
   const router = useRouter();
   const [v, setV] = useState<AppointmentFormValues>(initial);
@@ -59,6 +75,21 @@ export function AppointmentForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const service = services.find((s) => s.id === v.serviceId);
+  const initialCoupon = initial.couponCode ?? "";
+  const [couponCode, setCouponCode] = useState(initialCoupon);
+  const coupon = coupons.find((c) => c.code === couponCode);
+  const couponIsNew = !!couponCode && couponCode !== initialCoupon;
+  const baseCents = parseMoneyToCents(v.price) ?? service?.price_cents ?? 0;
+  const couponFitsService = (c: CouponOption) => !c.service_ids?.length || !v.serviceId || c.service_ids.includes(v.serviceId);
+
+  function chooseCoupon(code: string) {
+    setCouponCode(code);
+    setErrors((e) => ({ ...e, couponCode: "" }));
+    // Ao trocar/remover um cupom já aplicado, volta ao valor sem desconto.
+    if (initialCoupon && code !== initialCoupon && initial.originalPrice) {
+      setV((cur) => ({ ...cur, price: initial.originalPrice! }));
+    }
+  }
 
   useEffect(() => {
     if (!v.serviceId || !v.date) return;
@@ -97,6 +128,7 @@ export function AppointmentForm({
         price: v.price,
         notes: v.notes,
         allowOutsideHours: allowOutside,
+        couponCode,
       });
       if (res.ok && res.data) {
         toast.success(res.message ?? "Salvo!");
@@ -259,6 +291,44 @@ export function AppointmentForm({
             <Input id="ap-price" inputMode="decimal" value={v.price} onChange={(e) => setV({ ...v, price: e.target.value })} />
           </Field>
         </div>
+        {coupons.length || initialCoupon ? (
+          <div className="space-y-2" data-testid="admin-coupon">
+            <Field
+              label="Cupom de desconto"
+              htmlFor="ap-coupon"
+              error={errors.couponCode || undefined}
+              hint="O desconto é aplicado sobre o valor acima. As regras do cupom (validade, limite de usos, uma vez por cliente) são conferidas ao salvar."
+            >
+              <Select id="ap-coupon" value={couponCode} onChange={(e) => chooseCoupon(e.target.value)}>
+                <option value="">Sem cupom</option>
+                {coupons.map((c) => {
+                  const fits = couponFitsService(c);
+                  return (
+                    <option key={c.code} value={c.code} disabled={!fits && c.code !== initialCoupon}>
+                      {couponLabel(c)}
+                      {!fits ? " (não vale para este procedimento)" : ""}
+                      {!c.active ? " (inativo)" : ""}
+                    </option>
+                  );
+                })}
+              </Select>
+            </Field>
+            {coupon && couponIsNew ? (
+              <div className="flex items-start gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-testid="admin-coupon-preview">
+                <TicketPercent className="mt-0.5 size-4 shrink-0" />
+                <span>
+                  {formatMoney(baseCents)} − {formatMoney(couponDiscount(coupon, baseCents))} ({coupon.code}) ={" "}
+                  <strong>{formatMoney(baseCents - couponDiscount(coupon, baseCents))}</strong>
+                </span>
+              </div>
+            ) : null}
+            {couponCode && !couponIsNew ? (
+              <p className="flex items-center gap-2 text-[13px] text-muted">
+                <TicketPercent className="size-4 text-gold" /> Cupom {couponCode} já aplicado neste agendamento.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <Field label="Observação interna" htmlFor="ap-notes" hint="Visível somente para a equipe.">
           <Textarea id="ap-notes" rows={3} value={v.notes} onChange={(e) => setV({ ...v, notes: e.target.value })} />
         </Field>

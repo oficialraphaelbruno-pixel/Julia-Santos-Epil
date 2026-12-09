@@ -776,4 +776,78 @@ begin
   raise notice 'OK horário fixo de 1 hora (site e painel)';
 end $$;
 
+
+-- Cupom no agendamento manual pelo painel
+insert into public.coupons (id, business_id, code, discount_type, discount_value, once_per_client, max_uses)
+values ('00000000-0000-0000-0000-0000000c0001', '00000000-0000-0000-0000-00000000000b', 'PAINEL10', 'percent', 10, true, null),
+       ('00000000-0000-0000-0000-0000000c0002', '00000000-0000-0000-0000-00000000000b', 'FIXO20', 'fixed', 2000, false, null);
+insert into public.coupons (business_id, code, discount_type, discount_value, active)
+values ('00000000-0000-0000-0000-00000000000b', 'DESLIGADO', 'percent', 50, false);
+insert into public.clients (id, business_id, full_name, phone)
+values ('00000000-0000-0000-0000-0000000cc001', '00000000-0000-0000-0000-00000000000b', 'Gabriella Teste', '5531999996001');
+do $$
+declare
+  v_s timestamptz := (((select d from t_ctx) + 2) + time '09:00') at time zone 'America/Sao_Paulo';
+  v_id uuid; v_id2 uuid; v_a public.appointments%rowtype; v_n int;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+  -- cria com cupom de 10% sobre R$ 50,00
+  v_id := public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', null, '00000000-0000-0000-0000-0000000000c2',
+            '00000000-0000-0000-0000-0000000cc001', null, v_s, 'confirmed', 5000, null, false, ' painel10 ');
+  select * into v_a from public.appointments where id = v_id;
+  assert v_a.coupon_code = 'PAINEL10' and v_a.discount_cents = 500 and v_a.price_cents = 4500 and v_a.original_price_cents = 5000,
+    format('cupom do painel não aplicado: %s %s %s', v_a.coupon_code, v_a.discount_cents, v_a.price_cents);
+  -- editar sem trocar o cupom não aplica de novo
+  perform public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', v_id, '00000000-0000-0000-0000-0000000000c2',
+            '00000000-0000-0000-0000-0000000cc001', null, v_s, 'confirmed', 4500, 'obs', false, 'PAINEL10');
+  select * into v_a from public.appointments where id = v_id;
+  assert v_a.price_cents = 4500 and v_a.discount_cents = 500, 'edição sem trocar cupom não deveria descontar de novo';
+  -- mesma cliente não usa o cupom "uma vez por cliente" de novo; nada é salvo
+  select count(*) into v_n from public.appointments where client_id = '00000000-0000-0000-0000-0000000cc001';
+  begin
+    perform public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', null, '00000000-0000-0000-0000-0000000000c2',
+            '00000000-0000-0000-0000-0000000cc001', null, v_s + interval '2 hours', 'confirmed', 5000, null, false, 'PAINEL10');
+    raise exception 'FALHOU: cupom reutilizado pela mesma cliente';
+  exception when others then
+    if sqlerrm <> 'CUPOM_JA_UTILIZADO' then raise; end if;
+  end;
+  assert (select count(*) from public.appointments where client_id = '00000000-0000-0000-0000-0000000cc001') = v_n,
+    'agendamento com cupom recusado não deveria ser salvo';
+  -- cupom inativo é recusado
+  begin
+    perform public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', null, '00000000-0000-0000-0000-0000000000c2',
+            '00000000-0000-0000-0000-0000000cc001', null, v_s + interval '2 hours', 'confirmed', 5000, null, false, 'DESLIGADO');
+    raise exception 'FALHOU: cupom inativo aceito';
+  exception when others then
+    if sqlerrm <> 'CUPOM_INVALIDO' then raise; end if;
+  end;
+  -- trocar para cupom de valor fixo, sobre o valor informado
+  perform public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', v_id, '00000000-0000-0000-0000-0000000000c2',
+            '00000000-0000-0000-0000-0000000cc001', null, v_s, 'confirmed', 5000, null, false, 'FIXO20');
+  select * into v_a from public.appointments where id = v_id;
+  assert v_a.coupon_code = 'FIXO20' and v_a.price_cents = 3000 and v_a.discount_cents = 2000, 'troca de cupom falhou';
+  -- tirar o cupom
+  perform public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', v_id, '00000000-0000-0000-0000-0000000000c2',
+            '00000000-0000-0000-0000-0000000cc001', null, v_s, 'confirmed', 5000, null, false, '');
+  select * into v_a from public.appointments where id = v_id;
+  assert v_a.coupon_id is null and v_a.coupon_code is null and v_a.discount_cents = 0 and v_a.price_cents = 5000
+     and v_a.original_price_cents is null, 'remover cupom falhou';
+  perform set_config('request.jwt.claims', '', true);
+  raise notice 'OK cupom no agendamento pelo painel';
+end $$;
+-- quem não é da empresa não usa a função
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
+do $$
+begin
+  begin
+    perform public.admin_save_appointment_v2('00000000-0000-0000-0000-00000000000b', null, '00000000-0000-0000-0000-0000000000c2',
+            '00000000-0000-0000-0000-0000000cc001', null, now() + interval '3 days', 'confirmed', 5000, null, false, 'FIXO20');
+    raise exception 'FALHOU: outra empresa agendou com cupom';
+  exception when insufficient_privilege then null; end;
+  raise notice 'OK cupom do painel isolado entre empresas';
+end $$;
+reset role;
+select set_config('request.jwt.claims', '', true);
+
 rollback;

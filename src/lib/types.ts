@@ -175,3 +175,13 @@ export interface WorkingHour {
 }
 
 export type MemberRole = "owner" | "staff";
+
+/** Cupom oferecido no agendamento manual pelo painel. */
+export interface CouponOption {
+  code: string;
+  description: string | null;
+  discount_type: "percent" | "fixed";
+  discount_value: number;
+  service_ids: string[] | null;
+  active: boolean;
+}

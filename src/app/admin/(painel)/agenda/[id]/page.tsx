@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
 import { requireAdmin } from "@/lib/auth";
-import { getProfessionals } from "@/lib/admin-data";
+import { getCouponOptions, getProfessionals } from "@/lib/admin-data";
 import { centsToInput, formatDate, formatDuration, formatLongDate, formatMoney, formatTime, toLocalDateKey } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import type { Appointment, Service } from "@/lib/types";
@@ -41,9 +41,10 @@ export default async function AppointmentPage({ params, searchParams }: { params
   };
 
   if (editar === "1") {
-    const [{ data: services }, professionals] = await Promise.all([
+    const [{ data: services }, professionals, coupons] = await Promise.all([
       ctx.supabase.from("services").select("*").eq("business_id", ctx.business.id).neq("status", "archived").order("name"),
       getProfessionals(ctx),
+      getCouponOptions(ctx, a.coupon_code),
     ]);
     return (
       <>
@@ -55,6 +56,7 @@ export default async function AppointmentPage({ params, searchParams }: { params
           services={(services ?? []) as Service[]}
           professionals={professionals}
           tz={tz}
+          coupons={coupons}
           initial={{
             id: a.id,
             serviceId: a.service_id ?? "",
@@ -65,6 +67,8 @@ export default async function AppointmentPage({ params, searchParams }: { params
             status: a.status,
             price: centsToInput(a.price_cents),
             notes: a.notes ?? "",
+            couponCode: a.coupon_code ?? "",
+            originalPrice: a.coupon_code ? centsToInput(a.original_price_cents ?? a.price_cents + (a.discount_cents ?? 0)) : undefined,
           }}
         />
       </>
