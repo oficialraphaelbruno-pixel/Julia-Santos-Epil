@@ -80,9 +80,11 @@ export default async function AppointmentPage({ params, searchParams }: { params
 
   const { data: payments } = await ctx.supabase
     .from("payments")
-    .select("id, method, amount_cents, discount_cents, paid_at, kind, fee_cents, card_channel, card_brand, installments")
+    .select("id, method, amount_cents, discount_cents, paid_at, kind, fee_cents, card_channel, card_brand, installments, notes")
     .eq("appointment_id", a.id)
     .order("paid_at");
+  // Link de pagamento da InfinitePay ainda aberto: o sinal confirma sozinho se a cliente pagar por ele.
+  const { data: openLinks } = await ctx.supabase.from("payment_links").select("id").eq("appointment_id", a.id).eq("status", "aberto").limit(1);
   const { data: feeRates } = await ctx.supabase
     .from("card_fee_rates")
     .select("channel, brand, method, installments, rate")
@@ -275,6 +277,7 @@ export default async function AppointmentPage({ params, searchParams }: { params
                   paidAt={a.deposit_paid_at}
                   informedAt={a.deposit_informed_at ?? null}
                   full={Boolean(a.deposit_full)}
+                  openLink={Boolean(openLinks?.length)}
                   appointmentStatus={a.status}
                   tz={tz}
                   overdue={Boolean(a.deposit_due_at && Date.parse(a.deposit_due_at) < nowMs())}

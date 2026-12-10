@@ -50,7 +50,11 @@ const fake = http.createServer((req, res) => {
       seen.push(data);
       if (data.aniversariantes) {
         const lines = data.aniversariantes.map((a) => `- **${a.dia}** — ${a.cliente}`).join("\n");
-        return reply({ content: `Olá, ${name}! 💛 Analisei as aniversariantes do mês ${data.mes}.\n\n**Resumo**\n- São **${data.quantidade}** clientes.\n\n**Lista**\n${lines}\n\n**O que fazer agora**\n- Mande um carinho pelo WhatsApp no dia.` });
+        return reply({ content: `Olá, ${name}! 💛 Analisei as aniversariantes do mês ${data.mes}.\n\n**Resumo**\n- São **${data.quantidade}** clientes.\n\n**Lista**\n${lines}\n\n**O que fazer agora**\n- Mande um carinho pelo WhatsApp no dia.\n\n**Mensagem para a Julia**\nOi, Julia! 💛 No mês ${data.mes} temos ${data.quantidade} aniversariante(s):\n${lines}` });
+      }
+      if (data.casos) {
+        const c = data.casos[0];
+        return reply({ content: `Olá, ${name}! 💛 Procurei pagamentos em duplicidade.\n\n**O que encontrei**\n- ${c ? `${c.referencia}: ${c.motivo}` : "nada"}\n\n**Mensagem para a Julia**\nOi, Julia! 💛 O agendamento ${c?.referencia} tem o sinal lançado duas vezes. Apague o registro a mais.\n\n**Para o Claude (suporte técnico)**\nSinal duplicado em ${c?.referencia}.` });
       }
       return reply({ content: `Olá, ${name}! 💛 Analisei o financeiro de ${data.periodo}.\n\n**Resumo**\n- Total bruto: **${data.total_bruto}**\n- Taxas de cartão: **${data.total_taxas_cartao}**\n- Líquido: **${data.total_liquido_apos_taxas_e_estornos}**` });
     }
@@ -58,7 +62,9 @@ const fake = http.createServer((req, res) => {
     const proximoMes = ((new Date().getMonth() + 1) % 12) + 1;
     const call = q.includes("aniversário")
       ? { name: "aniversariantes", arguments: JSON.stringify({ mes: proximoMes }) }
-      : { name: "resumo_financeiro", arguments: "{}" };
+      : q.includes("duplic")
+        ? { name: "pagamentos_duplicados", arguments: "{}" }
+        : { name: "resumo_financeiro", arguments: "{}" };
     if (!body.tools?.length) return reply({ content: "sem ferramentas" });
     reply({ content: null, tool_calls: [{ id: `call_${Date.now()}`, type: "function", function: call }] });
   });
@@ -109,6 +115,9 @@ await step("N3", "Pergunta de aniversariantes: a Mel consulta os dados e respond
   await ans.waitFor({ timeout: 30000 });
   const t = await ans.innerText();
   if (!t.startsWith("Olá, Rapha!") || !t.includes(`Aniversariante Analista ${stamp}`) || !t.includes(`07/${nextMonth}`)) throw new Error(t.slice(0, 200));
+  const fwd = ans.getByTestId("forward-julia");
+  if (!(await fwd.count()) || !/Oi, Julia!/.test(await fwd.innerText())) throw new Error("sem mensagem para a Julia");
+  if (!(await ans.locator('img[alt="Mel"]').count())) throw new Error("sem o ícone da Mel");
   await p.screenshot({ path: `${SHOTS}/mel-analista.png`, fullPage: true });
   return `${seen.at(-1).quantidade} aniversariante(s) no mês ${nextMonth}`;
 });
@@ -121,6 +130,28 @@ await step("N4", "Pergunta do banco x painel: usa o resumo financeiro real (brut
   const r = seen.at(-1);
   if (!t.includes(r.total_bruto) || !t.includes("Taxas de cartão")) throw new Error(t.slice(0, 200));
   return `bruto ${r.total_bruto} · taxas ${r.total_taxas_cartao} · líquido ${r.total_liquido_apos_taxas_e_estornos}`;
+});
+
+await step("N6", "Duplicidade: acha o sinal lançado duas vezes e traz mensagem para a Julia e para o Claude", async () => {
+  const appt = sql(`insert into appointments (business_id, professional_id, client_id, starts_at, ends_at, reference_code, service_name, price_cents, duration_minutes, status, source)
+    values ('${biz}', (select id from professionals where business_id='${biz}' limit 1), '${cli}', now() - interval '2 days', now() - interval '2 days' + interval '1 hour', 'AG-DUP${stamp}', 'Virilha Teste', 7000, 60, 'completed', 'admin') returning id`);
+  sql(`insert into payments (business_id, appointment_id, client_id, kind, method, amount_cents, notes, paid_at) values
+    ('${biz}', '${appt}', '${cli}', 'pagamento', 'pix', 3500, 'Sinal do agendamento', now() - interval '3 days'),
+    ('${biz}', '${appt}', '${cli}', 'pagamento', 'cartao_credito', 3500, 'Sinal pago pela InfinitePay (cartão)', now() - interval '3 days')`);
+  await p.getByTestId("analyst-input").fill("Tem algum pagamento duplicado?");
+  await p.getByTestId("analyst-send").click();
+  await p.getByTestId("analyst-answer").nth(2).waitFor({ timeout: 30000 });
+  const ans = p.getByTestId("analyst-answer").nth(2);
+  const t = await ans.innerText();
+  const caso = seen.at(-1).casos.find((c) => c.referencia === `AG-DUP${stamp}`);
+  if (!caso || !/2 registros de sinal/.test(caso.motivo) || !(await ans.getByTestId("forward-claude").count())) throw new Error(t.slice(0, 200));
+  // A tela do agendamento também avisa
+  await p.goto(`${BASE}/admin/agenda/${appt}`);
+  await p.getByTestId("sinal-duplicado").waitFor({ timeout: 15000 });
+  await p.screenshot({ path: `${SHOTS}/sinal-duplicado.png`, fullPage: true });
+  sql(`delete from payments where appointment_id='${appt}'`);
+  sql(`delete from appointments where id='${appt}'`);
+  return `${caso.referencia}: ${caso.motivo} · aviso no agendamento ok`;
 });
 
 await step("N5", "O consumo da IA entra no controle de crédito da assistente", async () => {

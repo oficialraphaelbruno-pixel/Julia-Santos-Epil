@@ -1,7 +1,9 @@
 "use client";
 
 import { Fragment, useRef, useState, useTransition } from "react";
-import { Bot, Loader2, Send, Sparkles, Trash2 } from "lucide-react";
+import Image from "next/image";
+import { Loader2, Send, Sparkles, Trash2 } from "lucide-react";
+import { CopyButton } from "@/components/ui/copy-button";
 import { askAnalystAction } from "@/app/admin/actions/analyst";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
@@ -69,6 +71,55 @@ function Report({ text }: { text: string }) {
   return <div className="text-[14.5px] leading-relaxed text-ink">{out}</div>;
 }
 
+/** Separa os blocos "Mensagem para a Julia" e "Para o Claude" (prontos para encaminhar). */
+function splitForward(text: string) {
+  const re = /^\s*(?:#+\s*)?\*{0,2}(Mensagem para a Julia|Para o Claude[^*\n]*)\*{0,2}:?\s*$/gim;
+  const marks = [...text.matchAll(re)];
+  if (!marks.length) return { body: text, blocks: [] as { title: string; text: string }[] };
+  const blocks = marks.map((m, i) => ({
+    title: m[1].trim(),
+    text: text.slice(m.index! + m[0].length, i + 1 < marks.length ? marks[i + 1].index : undefined).trim(),
+  }));
+  return { body: text.slice(0, marks[0].index).trim(), blocks: blocks.filter((b) => b.text) };
+}
+
+function ForwardBlock({ title, text }: { title: string; text: string }) {
+  const julia = /julia/i.test(title);
+  const plain = text.replace(/\*\*/g, "").replace(/^[-•*]\s+/gm, "• ");
+  return (
+    <div
+      className={cn("mt-3 rounded-2xl border p-3.5", julia ? "border-champagne bg-ivory" : "border-sky-200 bg-sky-50/60")}
+      data-testid={julia ? "forward-julia" : "forward-claude"}
+    >
+      <p className={cn("mb-1.5 text-[12px] font-semibold uppercase tracking-[0.14em]", julia ? "text-gold-dark" : "text-sky-800")}>
+        {julia ? "Mensagem para encaminhar à Julia" : title}
+      </p>
+      <Report text={text} />
+      <div className="mt-2.5 flex flex-wrap gap-2">
+        <CopyButton value={plain} label={julia ? "Copiar para a Julia" : "Copiar para o Claude"} successMessage="Copiado!" variant="outline" size="sm" />
+        {julia ? (
+          <a
+            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(plain)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center rounded-full bg-[#1f9d55] px-3.5 py-1.5 text-[13px] font-medium text-white hover:bg-[#178246]"
+          >
+            Enviar no WhatsApp
+          </a>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function MelAvatar({ size = 36 }: { size?: number }) {
+  return (
+    <span className="grid shrink-0 place-items-center overflow-hidden rounded-full bg-cream" style={{ width: size, height: size }}>
+      <Image src="/brand/mel-avatar-v2.webp" alt="Mel" width={size} height={size} className="size-full object-contain" />
+    </span>
+  );
+}
+
 export function AnalystChat() {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -96,9 +147,13 @@ export function AnalystChat() {
       <div className="flex-1 space-y-4">
         {msgs.length === 0 ? (
           <div className="py-4">
-            <p className="flex items-center gap-2 text-[15px] text-ink">
-              <Sparkles className="size-4 text-gold" /> Pergunte o que quiser sobre o studio. A Mel consulta os dados e te entrega um relatório.
-            </p>
+            <div className="flex items-center gap-3">
+              <MelAvatar size={56} />
+              <p className="flex items-center gap-2 text-[15px] text-ink">
+                <Sparkles className="size-4 shrink-0 text-gold" /> Pergunte o que quiser sobre o studio. A Mel consulta os dados e te entrega um relatório,
+                com uma mensagem pronta para encaminhar à Julia.
+              </p>
+            </div>
             <div className="mt-4 flex flex-wrap gap-2">
               {SUGGESTIONS.map((s) => (
                 <button
@@ -121,11 +176,19 @@ export function AnalystChat() {
             </div>
           ) : (
             <div key={i} className="flex gap-3" data-testid="analyst-answer">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-cream text-gold">
-                <Bot className="size-4" />
-              </span>
+              <MelAvatar />
               <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-line bg-white px-4 py-3" data-sensitive>
-                <Report text={m.content} />
+                {(() => {
+                  const { body, blocks } = splitForward(m.content);
+                  return (
+                    <>
+                      <Report text={body} />
+                      {blocks.map((b) => (
+                        <ForwardBlock key={b.title} title={b.title} text={b.text} />
+                      ))}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           ),

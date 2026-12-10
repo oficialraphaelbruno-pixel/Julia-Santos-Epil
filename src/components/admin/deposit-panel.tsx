@@ -27,6 +27,7 @@ export function DepositPanel({
   overdue,
   informedAt = null,
   full = false,
+  openLink = false,
 }: {
   appointmentId: string;
   amountCents: number;
@@ -39,6 +40,8 @@ export function DepositPanel({
   informedAt?: string | null;
   /** A cliente escolheu pagar o valor completo. */
   full?: boolean;
+  /** Há um link de pagamento da InfinitePay aberto para este agendamento. */
+  openLink?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -75,9 +78,23 @@ export function DepositPanel({
       ) : null}
       {status === "pago" && paidAt ? <p className="mt-1 text-[13px] text-muted">Recebido em {formatDateTime(paidAt, tz)}</p> : null}
 
+      {status === "aguardando" && openLink ? (
+        <p className="mt-2 rounded-lg bg-sky-50 px-3 py-2 text-[13px] text-sky-900" data-testid="link-infinitepay-aberto">
+          A cliente tem um link de pagamento da InfinitePay. Se ela pagar por ele, o sinal é confirmado <b>sozinho</b>. Só clique em “Sinal recebido”
+          se ela mandou o Pix direto para a sua chave e você conferiu no banco.
+        </p>
+      ) : null}
       {status === "aguardando" ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" disabled={pending} onClick={() => run(() => confirmDepositAction(appointmentId, appointmentStatus === "pending"))} data-testid="btn-sinal-recebido">
+          <Button
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              (!openLink || confirm("Você conferiu no banco o Pix desta cliente? Se ela for pagar pelo link da InfinitePay, não precisa marcar: confirma sozinho.")) &&
+              run(() => confirmDepositAction(appointmentId, appointmentStatus === "pending"))
+            }
+            data-testid="btn-sinal-recebido"
+          >
             {pending ? <Loader2 className="animate-spin" /> : <BadgeCheck />}
             {appointmentStatus === "pending" ? "Sinal recebido e confirmar" : "Sinal recebido"}
           </Button>

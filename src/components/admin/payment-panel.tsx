@@ -21,6 +21,7 @@ export interface PaymentRow {
   card_channel?: "link" | "tap" | null;
   card_brand?: CardBrand | null;
   installments?: number | null;
+  notes?: string | null;
 }
 
 export function PaymentPanel({
@@ -42,6 +43,8 @@ export function PaymentPanel({
   const paid = payments.reduce((s, p) => s + (p.kind === "pagamento" ? p.amount_cents : -p.amount_cents), 0);
   const discount = payments.reduce((s, p) => s + p.discount_cents, 0);
   const remaining = Math.max(0, priceCents - paid - discount);
+  // Sinal lançado duas vezes (ex.: marcado à mão e também pago pela InfinitePay).
+  const signalRows = payments.filter((p) => p.kind === "pagamento" && /^(sinal|pagamento completo)/i.test(p.notes ?? ""));
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     amount: centsToInput(remaining),
@@ -68,6 +71,12 @@ export function PaymentPanel({
           {paid === 0 ? "Não registrado" : remaining === 0 ? "Quitado" : `Restante ${formatMoney(remaining)}`}
         </span>
       </div>
+      {signalRows.length > 1 ? (
+        <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] text-amber-900" data-testid="sinal-duplicado">
+          <b>Atenção:</b> este agendamento tem {signalRows.length} registros de sinal. Se a cliente pagou o sinal uma vez só, apague o registro
+          a mais (lixeira ao lado dele) para o financeiro bater com a conta.
+        </p>
+      ) : null}
       <ul className="mt-3 space-y-2">
         {payments.map((p) => (
           <li key={p.id} className="flex items-center gap-3 rounded-xl bg-ivory px-3 py-2 text-sm">
@@ -82,7 +91,10 @@ export function PaymentPanel({
                   {p.fee_cents ? ` · taxa ${formatMoney(p.fee_cents)} · cai ${formatMoney(p.amount_cents - p.fee_cents)}` : ""}
                 </span>
               ) : null}
-              <span className="block text-[12px] text-muted">{formatDateTime(p.paid_at, tz)}</span>
+              <span className="block text-[12px] text-muted">
+                {formatDateTime(p.paid_at, tz)}
+                {p.notes ? ` · ${p.notes}` : ""}
+              </span>
             </span>
             {isOwner ? (
               <button

@@ -218,6 +218,8 @@ export async function confirmDepositAction(appointmentId: string, alsoConfirm: b
       .maybeSingle();
     if (!a) return { ok: false, error: "Agendamento não encontrado." };
     if (a.deposit_status !== "aguardando") return { ok: false, error: "Não há sinal pendente neste agendamento." };
+    const { data: paidLink } = await ctx.supabase.from("payment_links").select("id").eq("appointment_id", a.id).eq("status", "pago").limit(1);
+    if (paidLink?.length) return { ok: false, error: "Este sinal já foi pago pela InfinitePay e está registrado. Não precisa marcar de novo." };
     const { error: payError } = await ctx.supabase.from("payments").insert({
       business_id: ctx.business.id,
       appointment_id: a.id,

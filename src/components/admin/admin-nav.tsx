@@ -27,7 +27,6 @@ import {
   Sparkles,
   Users,
   X,
-  Bot,
 } from "lucide-react";
 import { BrandLogo } from "@/components/site/brand-logo";
 import { logoutAction } from "@/app/admin/auth-actions";
@@ -45,6 +44,12 @@ interface NavItem {
   /** Some do menu quando a área estiver bloqueada. */
   hideWhenLocked?: string;
 }
+
+/** Ícone da Mel (avatar) no menu, no lugar de um ícone genérico. */
+const MelIcon = (({ className }: { className?: string }) => (
+  // eslint-disable-next-line @next/next/no-img-element -- ícone pequeno do menu
+  <img src="/brand/mel-avatar-v2.webp" alt="" aria-hidden className={cn(className, "rounded-full object-contain")} />
+)) as unknown as typeof Users;
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/admin", label: "Painel de Controle", short: "Painel", icon: LayoutDashboard },
@@ -66,7 +71,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/links", label: "Links para enviar", short: "Links", icon: Link2 },
   { href: "/admin/integracoes", label: "Integrações", short: "Integrações", icon: Plug },
   { href: "/admin/configuracoes", label: "Configurações", short: "Config.", icon: Settings },
-  { href: "/admin/mel-analista", label: "Mel Analista", short: "Mel Analista", icon: Bot, platformOnly: true },
+  { href: "/admin/mel-analista", label: "Mel Analista", short: "Mel Analista", icon: MelIcon, platformOnly: true },
   { href: "/admin/usuarios", label: "Usuários e permissões", short: "Usuários", icon: ShieldCheck, platformOnly: true },
 ];
 
