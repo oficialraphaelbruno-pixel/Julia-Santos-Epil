@@ -133,7 +133,7 @@ export function CouponsManager({
                     <CopyButton size="sm" variant="soft" value={`${siteUrl}/cupom/${c.code}`} label="Copiar link" />
                     <Button size="sm" variant="ghost" asChild>
                       <a
-                        href={`https://wa.me/?text=${encodeURIComponent(`Ganhe ${discountLabel(c)} no seu agendamento ✨ Use o link: ${siteUrl}/cupom/${c.code}`)}`}
+                        href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Ganhe ${discountLabel(c)} no seu agendamento ✨ Use o link: ${siteUrl}/cupom/${c.code}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                       >

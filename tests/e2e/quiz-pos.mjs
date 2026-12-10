@@ -60,7 +60,7 @@ await step("Q1", "Lead faz o quiz pelo link da bio (melhores respostas → “Su
   const agendar = await p.getByTestId("quiz-agendar").getAttribute("href");
   if (agendar !== "/agendar/julia-santos-epil") throw new Error(`agendar: ${agendar}`);
   const wa = await p.getByTestId("quiz-whatsapp").getAttribute("href");
-  if (!wa?.startsWith("https://wa.me/55")) throw new Error(`whatsapp: ${wa}`);
+  if (!wa?.startsWith("https://api.whatsapp.com/send?phone=55")) throw new Error(`whatsapp: ${wa}`);
   await p.screenshot({ path: "tests/e2e/screenshots/quiz-resultado.png", fullPage: true });
   await ctx.close();
   const row = sql(`select result || '|' || score_percent || '|' || source from quiz_responses where business_id='${biz}' order by id desc limit 1`);
@@ -121,7 +121,7 @@ await step("A1", "Painel: aba “Links para enviar” mostra os links e quantas 
   await ap.goto(`${BASE}/admin/clientes/${cid}`);
   const href = await ap.getByTestId("enviar-pos-atendimento").getAttribute("href");
   const text = decodeURIComponent(new URL(href).searchParams.get("text") ?? "");
-  if (!href.startsWith("https://wa.me/553196") || !text.includes("/pos-atendimento?nome=Raquel")) throw new Error(`link: ${href}`);
+  if (!href.startsWith("https://api.whatsapp.com/send?phone=553196") || !text.includes("/pos-atendimento?nome=Raquel")) throw new Error(`link: ${href}`);
   await ctx.close();
   return "links, estatística por origem e botão na ficha";
 });

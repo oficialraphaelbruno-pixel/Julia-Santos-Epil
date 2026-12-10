@@ -81,7 +81,7 @@ export async function createCheckoutLink(opts: {
     const options: Record<string, unknown> = {
       single_payment: true,
       payment_methods_enabled: ["credit_card", "pix"],
-      assured_installments: 1, // a dona absorve só a taxa do crédito à vista
+      assured_installments: 0, // taxa do cartão (à vista ou parcelado) fica com a cliente; Pix sem acréscimo
     };
     if (opts.validUntil && new Date(opts.validUntil).getTime() > Date.now() + 60_000) options.valid_until = new Date(opts.validUntil).toISOString();
     body.options = options;

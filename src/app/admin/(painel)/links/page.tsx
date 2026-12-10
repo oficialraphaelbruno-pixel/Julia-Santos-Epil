@@ -12,7 +12,7 @@ import { QUIZ_RESULTS, type QuizResult } from "@/lib/skin-quiz";
 export const metadata: Metadata = { title: "Links para enviar" };
 
 function share(text: string) {
-  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
 }
 
 function LinkRow({ label, url, message, testId }: { label: string; url: string; message: string; testId: string }) {

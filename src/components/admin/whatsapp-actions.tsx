@@ -28,7 +28,7 @@ const LABELS: Record<WhatsTemplate, string> = {
 };
 
 /**
- * Abre o WhatsApp (link oficial wa.me) com a mensagem preenchida.
+ * Abre o WhatsApp (link oficial api.whatsapp.com) com a mensagem preenchida.
  * O envio é feito manualmente pela profissional — o sistema NÃO marca como enviada.
  */
 export function WhatsAppActions({

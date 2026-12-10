@@ -188,7 +188,7 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="font-display text-xl">WhatsApp</h2>
-            <Status state="ok" text="Modo manual ativo (links wa.me com mensagens prontas)" />
+            <Status state="ok" text="Modo manual ativo (links do WhatsApp com mensagens prontas)" />
             <div className="mt-3">
               {wcfg.configured ? (
                 <Status state="ok" text="API oficial (WhatsApp Business Cloud) configurada no servidor" />

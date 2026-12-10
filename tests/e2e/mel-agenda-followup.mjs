@@ -173,7 +173,7 @@ await step("C2", "Painel Follow-up: Julia chama no WhatsApp (vira â€œcontatadoâ€
   await item.waitFor();
   await item.locator("span", { hasText: /^Novo$/ }).first().waitFor();
   const wa = await item.getByTestId("lead-whatsapp").getAttribute("href");
-  if (!wa.startsWith(`https://wa.me/55${leadPhone}`) || !decodeURIComponent(wa).includes(svcName)) throw new Error(`whatsapp: ${wa}`);
+  if (!wa.startsWith(`https://api.whatsapp.com/send?phone=55${leadPhone}`) || !decodeURIComponent(wa).includes(svcName)) throw new Error(`whatsapp: ${wa}`);
   await ap.screenshot({ path: "tests/e2e/screenshots/followup-painel.png", fullPage: true });
   const [popup] = await Promise.all([ctx.waitForEvent("page"), item.getByTestId("lead-whatsapp").click()]);
   await popup.close();

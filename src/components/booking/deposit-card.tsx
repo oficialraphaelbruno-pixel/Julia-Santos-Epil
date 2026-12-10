@@ -61,6 +61,11 @@ export function DepositCard({
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-600" /> Pagamento seguro pela InfinitePay. Seu horário é confirmado
             automaticamente, sem precisar enviar comprovante.
           </p>
+          <p className="mt-2 rounded-lg bg-cream px-3 py-2 text-center text-[12.5px] text-muted" data-testid="deposit-fee-note">
+            <b className="text-ink">Pix:</b> você paga exatamente o valor do sinal. <b className="text-ink">Cartão</b> (à vista ou
+            parcelado): a taxa da InfinitePay é acrescentada e fica por conta da cliente. O valor final aparece na tela de pagamento antes de
+            você confirmar.
+          </p>
         </div>
       ) : null}
 

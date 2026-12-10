@@ -97,7 +97,7 @@ export function autoAnswers(business: FaqBusiness, settings: FaqSettings | null)
     if (settings.deposit_enabled) {
       const parts = [
         settings.deposit_provider === "infinitepay"
-          ? `Para garantir o seu horário, é pedido um sinal de ${settings.deposit_percent}% do valor do procedimento, pago por Pix ou cartão de crédito.`
+          ? `Para garantir o seu horário, é pedido um sinal de ${settings.deposit_percent}% do valor do procedimento, pago por Pix ou cartão de crédito. No Pix não há acréscimo; no cartão (à vista ou parcelado) a taxa da InfinitePay é acrescentada e fica por conta da cliente.`
           : `Para garantir o seu horário, é pedido um sinal de ${settings.deposit_percent}% do valor do procedimento, pago por Pix.`,
         `Depois de agendar, o horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o pagamento do sinal.`,
         settings.deposit_provider === "infinitepay"
@@ -207,7 +207,7 @@ export function assistantKnowledge(input: {
   if (settings) {
     lines.push("\n# Pagamento e sinal");
     if (settings.deposit_enabled) {
-      lines.push(`Sinal de ${settings.deposit_percent}% do valor do procedimento, ${settings.deposit_provider === "infinitepay" ? "por Pix ou cartão de crédito pelo botão “Pagar sinal agora” (InfinitePay, confirmação automática, sem comprovante)" : "por Pix"}. O horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o sinal. O sinal faz parte do valor do atendimento.`);
+      lines.push(`Sinal de ${settings.deposit_percent}% do valor do procedimento, ${settings.deposit_provider === "infinitepay" ? "por Pix ou cartão de crédito pelo botão “Pagar sinal agora” (InfinitePay, confirmação automática, sem comprovante; no Pix não há acréscimo, no cartão à vista ou parcelado a taxa da InfinitePay é acrescentada e paga pela cliente)" : "por Pix"}. O horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o sinal. O sinal faz parte do valor do atendimento.`);
       if (settings.pix_key) {
         const type = PIX_KEY_TYPE_LABEL[settings.pix_key_type ?? ""] ?? "Pix";
         lines.push(`Chave Pix (${type}): ${formatPixKey(settings.pix_key, settings.pix_key_type)}`);

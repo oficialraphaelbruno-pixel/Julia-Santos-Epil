@@ -30,13 +30,18 @@ export function buildMessage(template: WhatsTemplate, d: TemplateData, custom?: 
   return renderTemplate(template, { nome: d.nome, servico: d.servico, startsAt: d.startsAt, tz: d.tz, empresa: d.empresa, link: d.linkGerenciar, sinal: d.sinal, pix: d.pix, orientacoes: d.orientacoes }, custom);
 }
 
-/** Link oficial wa.me. Apenas abre a conversa; o envio é feito manualmente. */
+/**
+ * Link oficial do WhatsApp (api.whatsapp.com/send). Apenas abre a conversa; o
+ * envio é feito manualmente. Não usamos wa.me com texto: o redirecionamento do
+ * wa.me estraga os emojis (aparecem como um losango com "?") no WhatsApp Web/Desktop.
+ */
 export function whatsappLink(phoneE164: string, message?: string) {
   const digits = phoneE164.replace(/\D/g, "");
-  return message ? `https://wa.me/${digits}?text=${encodeURIComponent(message)}` : `https://wa.me/${digits}`;
+  const base = `https://api.whatsapp.com/send?phone=${digits}`;
+  return message ? `${base}&text=${encodeURIComponent(message)}` : base;
 }
 
 /** Compartilhar um texto pelo WhatsApp (a pessoa escolhe o contato). */
 export function whatsappShareLink(text: string) {
-  return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
 }

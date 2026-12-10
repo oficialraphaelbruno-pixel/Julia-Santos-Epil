@@ -157,7 +157,7 @@ await step("N1", "Aniversariantes: card no painel com botão de parabéns e filt
   await card.getByText("Cliente Oferta Teste").first().waitFor();
   await card.getByText("Hoje! 🎉").first().waitFor();
   const href = await card.getByRole("link", { name: "Parabéns pelo WhatsApp" }).first().getAttribute("href");
-  if (!href.startsWith("https://wa.me/")) throw new Error(`link: ${href}`);
+  if (!href.startsWith("https://api.whatsapp.com/send?phone=")) throw new Error(`link: ${href}`);
   await card.screenshot({ path: "tests/e2e/screenshots/aniversariantes.png" });
   await ap.goto(`${BASE}/admin/clientes?filtro=aniversariantes`);
   await ap.locator(`a[href='/admin/clientes/${clientId}']`).waitFor();

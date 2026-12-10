@@ -907,7 +907,7 @@ begin
   assert (select deposit_status from public.appointments where id = v_appt) = 'pago', 'sinal deveria ficar pago';
   select * into v_p from public.payments where appointment_id = v_appt;
   assert v_p.method = 'cartao_credito' and v_p.amount_cents = 1500 and v_p.card_channel = 'link'
-     and v_p.fee_rate = 4.20 and v_p.fee_cents = 63, 'pagamento/ taxa informativa incorretos: ' || coalesce(v_p.fee_cents::text, 'null');
+     and v_p.fee_rate is null and v_p.fee_cents = 0, 'taxa é da cliente: sinal cheio, sem taxa a descontar: ' || coalesce(v_p.fee_cents::text, 'null');
   assert (select status from public.payment_links where id = v_link) = 'pago', 'link deveria ficar pago';
 
   -- aviso repetido não duplica

@@ -52,7 +52,7 @@ export function ReferralLinkBox({
             {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {copied ? "Link copiado!" : "Copiar meu link"}
           </button>
           <a
-            href={`https://wa.me/?text=${encodeURIComponent(share)}`}
+            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(share)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1f9d55] px-4 py-2 text-[13px] font-medium text-white"

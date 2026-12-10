@@ -68,8 +68,8 @@ describe("WhatsApp", () => {
     expect(msg).toContain("Passando para lembrar do seu atendimento na Julia Santos Epil.");
     expect(msg.endsWith("Até breve! ✨")).toBe(true);
   });
-  it("gera link oficial wa.me", () => {
-    expect(whatsappLink("5531998628886", "Olá")).toBe("https://wa.me/5531998628886?text=Ol%C3%A1");
+  it("gera link oficial do WhatsApp (sem wa.me, que estraga emojis)", () => {
+    expect(whatsappLink("5531998628886", "Olá")).toBe("https://api.whatsapp.com/send?phone=5531998628886&text=Ol%C3%A1");
   });
 });
 

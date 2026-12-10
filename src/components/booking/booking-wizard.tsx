@@ -308,7 +308,7 @@ export function BookingWizard(props: Props) {
               <CopyButton value={result.referral.link} label="Copiar meu link" variant="outline" />
               <Button asChild variant="whatsapp">
                 <a
-                  href={`https://wa.me/?text=${encodeURIComponent(`Amiga, agenda com a ${business.name}! Usa o meu link: ${result.referral.link} ✨`)}`}
+                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`Amiga, agenda com a ${business.name}! Usa o meu link: ${result.referral.link} ✨`)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                 >

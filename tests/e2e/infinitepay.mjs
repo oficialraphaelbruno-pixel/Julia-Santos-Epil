@@ -134,7 +134,10 @@ await step("I2", "Página do agendamento mostra 'Pagar sinal agora (Pix ou cart�
   if (c.body.items[0].price !== 3000 || !/\/api\/infinitepay\/webhook$/.test(c.body.webhook_url) || !/\/pagamento\/retorno$/.test(c.body.redirect_url))
     throw new Error(JSON.stringify(c.body));
   if (c.body.options && !process.env.INFINITEPAY_API_KEY) throw new Error("options sem API Key");
-  return `R$ 30,00 · ${c.body.items[0].description}`;
+  if (process.env.INFINITEPAY_API_KEY && c.body.options?.assured_installments !== 0) throw new Error(`taxa não repassada: ${JSON.stringify(c.body.options)}`);
+  const note = await p.getByTestId("deposit-fee-note").innerText();
+  if (!/Pix:.*exatamente o valor do sinal/.test(note) || !/taxa da InfinitePay é acrescentada e fica por conta da cliente/.test(note)) throw new Error(note);
+  return `R$ 30,00 · ${c.body.items[0].description} · aviso de taxa ok${c.body.options ? ` · assured_installments=${c.body.options.assured_installments}` : ""}`;
 });
 
 await step("I3", "Cliente paga por Pix → volta ao site, 'Sinal recebido!' e horário confirmado sozinho", async () => {
@@ -162,7 +165,7 @@ await step("I4", "Aviso (webhook) repetido não duplica o pagamento", async () =
 });
 
 const a2 = newAppt(22);
-await step("I5", "Webhook de cartão confirma sem a cliente voltar ao site; taxa só informativa", async () => {
+await step("I5", "Webhook de cartão confirma sem a cliente voltar ao site; taxa paga pela cliente (sinal cheio)", async () => {
   await p.goto(`${BASE}/agendamento/${a2.token}`);
   const href = await p.getByTestId("pay-deposit-link").getAttribute("href");
   const nsu = href.split("/").pop();
@@ -177,7 +180,7 @@ await step("I5", "Webhook de cartão confirma sem a cliente voltar ao site; taxa
   });
   if (r.status !== 200) throw new Error(`HTTP ${r.status}`);
   const row = sql(`select a.status || ' ' || a.deposit_status || ' ' || p.method || ' ' || p.amount_cents || ' ' || p.fee_cents from appointments a join payments p on p.appointment_id=a.id where a.id='${a2.id}'`);
-  if (row !== "confirmed pago cartao_credito 3000 126") throw new Error(row);
+  if (row !== "confirmed pago cartao_credito 3000 0") throw new Error(row);
   return row;
 });
 
