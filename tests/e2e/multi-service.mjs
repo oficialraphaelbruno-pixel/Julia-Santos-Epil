@@ -147,7 +147,7 @@ await step("M4", "Cupom só do Buço (50%) desconta só o Buço; o sinal acompan
   return "Buço −R$ 10,00 → R$ 80,00 · sinal R$ 40,00; cupom geral 10% = −R$ 9,00";
 });
 
-await step("M5", "Confirma: salva os 2 procedimentos, valor e sinal certos, e ocupa 2 horas na agenda", async () => {
+await step("M5", "Confirma: salva os 2 procedimentos, valor e sinal certos, e ocupa 1h30 na agenda (tempo real arredondado)", async () => {
   await p.getByTestId("terms-checkbox").check();
   await p.getByTestId("privacy-checkbox").check();
   await p.getByTestId("confirm-booking").click();
@@ -158,14 +158,14 @@ await step("M5", "Confirma: salva os 2 procedimentos, valor e sinal certos, e oc
     `select id || '|' || service_name || '|' || price_cents || '|' || duration_minutes || '|' || (extract(epoch from ends_at - starts_at)/60)::int || '|' || deposit_cents || '|' || (extras->0->>'kind') || '|' || coalesce(coupon_code,'') from appointments where reference_code='${reference}'`,
   ).split("|");
   apptId = row[0];
-  const expect = [`Virilha M${stamp} + Buço M${stamp}`, "8000", "85", "120", "4000", "servico", `BUCO${stamp}`];
+  const expect = [`Virilha M${stamp} + Buço M${stamp}`, "8000", "85", "90", "4000", "servico", `BUCO${stamp}`];
   const got = row.slice(1);
   if (got.join("|") !== expect.join("|")) throw new Error(got.join(" · "));
   await p.screenshot({ path: `${SHOTS}/multi-servicos-sucesso.png`, fullPage: true });
   return `${reference} · ${got.slice(0, 5).join(" · ")}`;
 });
 
-await step("M6", "As 2 horas ficam bloqueadas para outras clientes", async () => {
+await step("M6", "O tempo do atendimento fica bloqueado para outras clientes", async () => {
   const start = sql(`select starts_at from appointments where id='${apptId}'`);
   const day = sql(`select (starts_at at time zone 'America/Sao_Paulo')::date from appointments where id='${apptId}'`);
   const taken = sql(
@@ -187,7 +187,7 @@ await step("M7", "Sinal pela InfinitePay: link com o valor do sinal do total e o
   return `${c.items[0].description} · R$ 40,00 · ${row}`;
 });
 
-await step("M8", "Reagendar pelo link mantém os 2 procedimentos e as 2 horas", async () => {
+await step("M8", "Reagendar pelo link mantém os 2 procedimentos e o tempo de 1h30", async () => {
   const hash = createHash("sha256").update(token).digest("hex");
   const newStart = sql(
     `select slot_start from get_available_slots_v3('${biz}', array['${virilha}','${buco}']::uuid[], (select (starts_at at time zone 'America/Sao_Paulo')::date + 2 from appointments where id='${apptId}'), 0, '${apptId}', true) order by 1 limit 1`,
@@ -195,15 +195,15 @@ await step("M8", "Reagendar pelo link mantém os 2 procedimentos e as 2 horas", 
   if (!newStart) throw new Error("sem horário para reagendar");
   sql(`select * from reschedule_booking_by_token('${hash}', '${newStart}')`);
   const row = sql(`select (extract(epoch from ends_at - starts_at)/60)::int || ' ' || duration_minutes from appointments where id='${apptId}'`);
-  if (row !== "120 85") throw new Error(row);
+  if (row !== "90 85") throw new Error(row);
   return row;
 });
 
-await step("M9", "Um procedimento só continua igual (1 hora na agenda)", async () => {
+await step("M9", "Tempo real: 1 procedimento de 1h ocupa 1h; Buço + Virilha (1h25) ocupa 1h30", async () => {
   const day = sql(`select (now() at time zone 'America/Sao_Paulo')::date + 12`);
   const one = sql(`select (extract(epoch from slot_end - slot_start)/60)::int from get_available_slots_v2('${biz}', '${virilha}', '${day}', 0, null, true) limit 1`);
   const two = sql(`select (extract(epoch from slot_end - slot_start)/60)::int from get_available_slots_v3('${biz}', array['${buco}','${virilha}']::uuid[], '${day}', 0, null, true) limit 1`);
-  if (one !== "60" || two !== "120") throw new Error(`${one} / ${two}`);
+  if (one !== "60" || two !== "90") throw new Error(`${one} / ${two}`);
   return `1 procedimento: ${one} min · 2 procedimentos: ${two} min`;
 });
 

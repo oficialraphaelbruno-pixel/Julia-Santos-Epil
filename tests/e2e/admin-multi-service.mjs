@@ -74,13 +74,13 @@ await step("A2", "Julia inclui Perna Completa: valor e tempo total se ajustam", 
   return `${price} · ${total.replace(/\s+/g, " ")}`;
 });
 
-await step("A3", "Salvar grava os 2 procedimentos, o valor, a duração e reserva 4 horas na agenda", async () => {
+await step("A3", "Salvar grava os 2 procedimentos, o valor, a duração e reserva 3h30 na agenda", async () => {
   await p.getByRole("button", { name: "Salvar alterações" }).click();
   await p.getByText("Agendamento atualizado.").first().waitFor({ timeout: 15000 });
   const row = sql(
     `select service_name || '|' || price_cents || '|' || duration_minutes || '|' || (extract(epoch from ends_at - starts_at)/60)::int || '|' || (extras->0->>'kind') || '|' || to_char(starts_at at time zone 'America/Sao_Paulo', 'HH24:MI') from appointments where id='${appt}'`,
   );
-  const expect = `Combo Virilha Bumbum A${stamp} + Perna Completa A${stamp}|20500|210|240|servico|13:00`;
+  const expect = `Combo Virilha Bumbum A${stamp} + Perna Completa A${stamp}|20500|210|210|servico|13:00`;
   if (row !== expect) throw new Error(row);
   await p.goto(`${BASE}/admin/agenda/${appt}`);
   const extras = await p.getByTestId("agendamento-extras").innerText();
@@ -89,7 +89,7 @@ await step("A3", "Salvar grava os 2 procedimentos, o valor, a duração e reserv
 });
 
 await step("A4", "Se o tempo novo bater em outra cliente, o painel avisa e não salva", async () => {
-  // Outra cliente às 17:00 no mesmo dia; incluir Buço (+40 min → 4h10 = 5 blocos) passaria das 17:00
+  // Outra cliente às 17:00 no mesmo dia; incluir Buço (+40 min → 4h10 → 4h30) passaria das 17:00
   const other = sql(`insert into appointments (business_id, professional_id, client_id, starts_at, ends_at, reference_code, service_name, price_cents, duration_minutes, status, source)
     values ('${biz}', '${prof}', '${client}', ('${day} 17:00')::timestamp at time zone 'America/Sao_Paulo', ('${day} 18:00')::timestamp at time zone 'America/Sao_Paulo',
             'AG-AN${stamp}', 'Outra', 1000, 60, 'confirmed', 'admin') returning id`);
@@ -105,7 +105,7 @@ await step("A4", "Se o tempo novo bater em outra cliente, o painel avisa e não 
   return toast.replace(/\s+/g, " ");
 });
 
-await step("A5", "Tirar o procedimento adicional volta ao combo, ao valor e a 1 hora (regra de 1 procedimento)", async () => {
+await step("A5", "Tirar o procedimento adicional volta ao combo, ao valor e ao tempo do combo (1h30)", async () => {
   await p.goto(`${BASE}/admin/agenda/${appt}?editar=1`);
   await p.getByTestId("ap-extra-item").first().waitFor();
   await p.getByRole("button", { name: `Tirar Perna Completa A${stamp}` }).click();
@@ -114,7 +114,7 @@ await step("A5", "Tirar o procedimento adicional volta ao combo, ao valor e a 1 
   await p.getByRole("button", { name: "Salvar alterações" }).click();
   await p.getByText("Agendamento atualizado.").first().waitFor({ timeout: 15000 });
   const row = sql(`select service_name || '|' || price_cents || '|' || duration_minutes || '|' || (extract(epoch from ends_at - starts_at)/60)::int || '|' || coalesce(extras::text,'null') from appointments where id='${appt}'`);
-  if (row !== `Combo Virilha Bumbum A${stamp}|11500|90|60|null`) throw new Error(row);
+  if (row !== `Combo Virilha Bumbum A${stamp}|11500|90|90|null`) throw new Error(row);
   return row.split("|").slice(0, 4).join(" · ");
 });
 

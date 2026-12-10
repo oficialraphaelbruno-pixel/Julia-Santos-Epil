@@ -33,6 +33,8 @@ const bookingSchema = z.object({
   slotInterval: z.coerce.number().int().refine((v) => [5, 10, 15, 20, 30, 45, 60].includes(v)),
   // 0 = conforme a duração do procedimento; senão, horário fixo em minutos
   fixedSlot: z.coerce.number().int().refine((v) => FIXED_SLOT_OPTIONS.includes(v)).default(60),
+  // 0 = cada agendamento ocupa o horário inteiro; 15/30 = só o tempo real, arredondado
+  occupyRound: z.coerce.number().int().refine((v) => [0, 15, 30].includes(v)).default(0),
   allowCancel: z.boolean(),
   cancelMinHours: z.coerce.number().int().min(0).max(720),
   allowReschedule: z.boolean(),
@@ -92,6 +94,7 @@ export async function saveBookingSettingsAction(input: BookingSettingsInput): Pr
         max_advance_days: v.maxAdvanceDays,
         slot_interval_minutes: v.slotInterval,
         fixed_slot_minutes: v.fixedSlot > 0 ? v.fixedSlot : null,
+        occupy_round_minutes: v.fixedSlot > 0 && v.occupyRound > 0 ? v.occupyRound : null,
         allow_client_cancel: v.allowCancel,
         cancel_min_hours: v.cancelMinHours,
         allow_client_reschedule: v.allowReschedule,
@@ -101,8 +104,11 @@ export async function saveBookingSettingsAction(input: BookingSettingsInput): Pr
       })
       .eq("business_id", ctx.business.id);
     if (error) return { ok: false, error: friendlyDbError(error.message) };
+    // Tempo real ligado: libera nos agendamentos futuros o tempo que sobrava do horário inteiro.
+    if (v.fixedSlot > 0 && v.occupyRound > 0) await ctx.supabase.rpc("apply_occupy_round", { p_business_id: ctx.business.id });
     refreshPublic();
     revalidatePath("/admin/agendamento-online");
+    revalidatePath("/admin/agenda");
     return { ok: true, message: "Configurações salvas." };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Erro ao salvar." };

@@ -37,6 +37,7 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
       maxAdvanceDays: settings.max_advance_days,
       slotInterval: settings.slot_interval_minutes,
       fixedSlot: settings.fixed_slot_minutes ?? 0,
+      occupyRound: settings.occupy_round_minutes ?? 0,
       allowCancel: settings.allow_client_cancel,
       cancelMinHours: settings.cancel_min_hours,
       allowReschedule: settings.allow_client_reschedule,
@@ -108,7 +109,7 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
         <Field
           label="Duração de cada horário na agenda"
           htmlFor="bs-fixed"
-          hint="Com horário fixo, os horários aparecem de hora em hora (ex.: 9h, 10h, 11h) e cada agendamento ocupa esse tempo, seja qual for o procedimento."
+          hint="Com horário fixo, os horários aparecem de hora em hora (ex.: 9h, 10h, 11h)."
         >
           <Select id="bs-fixed" data-testid="fixed-slot" disabled={!canEdit} {...form.register("fixedSlot")}>
             {FIXED_SLOT_OPTIONS.map((m) => (
@@ -118,6 +119,23 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
             ))}
           </Select>
         </Field>
+        {Number(fixedSlot) > 0 ? (
+          <Field
+            label="Tempo ocupado por agendamento"
+            htmlFor="bs-occupy"
+            hint={
+              Number(form.watch("occupyRound")) > 0
+                ? "Ex.: Virilha + Axila (1h30) às 13h ocupa até 14h30, e 14h30 já fica livre para outra cliente, além das horas cheias."
+                : "Cada agendamento ocupa o horário inteiro, mesmo que o procedimento seja mais curto."
+            }
+          >
+            <Select id="bs-occupy" data-testid="occupy-round" disabled={!canEdit} {...form.register("occupyRound")}>
+              <option value={0}>O horário inteiro, seja qual for o procedimento</option>
+              <option value={30}>Só o tempo real dos procedimentos (arredondado para meia hora)</option>
+              <option value={15}>Só o tempo real dos procedimentos (arredondado para 15 minutos)</option>
+            </Select>
+          </Field>
+        ) : null}
         <Field
           label="Intervalo entre horários exibidos"
           htmlFor="bs-step"

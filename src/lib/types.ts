@@ -41,6 +41,8 @@ export interface BookingSettings {
   slot_interval_minutes: number;
   /** Horário fixo por agendamento (min). null = usa a duração do procedimento. */
   fixed_slot_minutes: number | null;
+  /** Com horário fixo: ocupa só o tempo real, arredondado (15/30 min). */
+  occupy_round_minutes: number | null;
   allow_client_cancel: boolean;
   cancel_min_hours: number;
   allow_client_reschedule: boolean;
