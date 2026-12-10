@@ -124,7 +124,7 @@ export function AdminSidebar({
         })}
       </nav>
       <div className="border-t border-line/70 p-4">
-        <p className="truncate px-2 text-xs text-muted" title={email} data-sensitive>
+        <p className="truncate px-2 text-xs text-muted" data-sensitive>
           {email}
         </p>
         <ThemeToggle initialDark={dark} className="mt-2" />
