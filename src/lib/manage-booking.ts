@@ -25,6 +25,8 @@ export interface ManagedBooking {
   deposit_due_at: string | null;
   /** Minutos dos serviços extras (ofertas) somados ao serviço principal. */
   extraMinutes: number;
+  /** Procedimentos do agendamento (principal + adicionais). */
+  serviceIds: string[];
 }
 
 /** Busca o agendamento pelo token (somente o hash é consultado no banco). */
@@ -66,7 +68,16 @@ export async function getBookingByToken(token: string): Promise<ManagedBooking |
     deposit_cents: data.deposit_cents,
     deposit_status: data.deposit_status,
     deposit_due_at: data.deposit_due_at,
-    extraMinutes: ((data.extras as { duration_minutes: number }[] | null) ?? []).reduce((t, e) => t + (e.duration_minutes ?? 0), 0),
+    // Ofertas somam minutos; procedimentos adicionais ("servico") entram na lista de procedimentos.
+    extraMinutes: ((data.extras as { duration_minutes: number; kind?: string }[] | null) ?? [])
+      .filter((e) => e.kind !== "servico")
+      .reduce((t, e) => t + (e.duration_minutes ?? 0), 0),
+    serviceIds: data.service_id
+      ? [
+          data.service_id as string,
+          ...((data.extras as { kind?: string; service_id?: string }[] | null) ?? []).filter((e) => e.kind === "servico" && e.service_id).map((e) => e.service_id!),
+        ]
+      : [],
     canCancel: active && settings.allow_client_cancel && hoursUntil >= settings.cancel_min_hours,
     canReschedule: active && !!data.service_id && settings.allow_client_reschedule && hoursUntil >= settings.reschedule_min_hours,
   };

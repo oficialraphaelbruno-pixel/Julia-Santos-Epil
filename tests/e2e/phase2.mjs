@@ -83,6 +83,7 @@ await step("F2.1", "Agendamento online envia e-mail real com link de gerenciamen
   const p = await c.newPage();
   await p.goto(`${BASE}/agendar/${SLUG}`);
   await p.getByRole("button", { name: new RegExp(service) }).click();
+  await p.getByTestId("servicos-continuar").click();
   await pickDay(p, 4);
   const slots = p.locator("button[aria-pressed]").filter({ hasText: /^\d{2}:\d{2}$/ });
   await slots.first().waitFor();

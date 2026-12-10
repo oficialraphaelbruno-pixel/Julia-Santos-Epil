@@ -114,7 +114,9 @@ export interface Client {
 
 /** Serviço extra adicionado por oferta (order bump). */
 export interface AppointmentExtra {
-  offer_id: string;
+  /** "servico" = procedimento adicional escolhido pela cliente; sem kind = oferta. */
+  kind?: "servico";
+  offer_id?: string;
   service_id: string;
   name: string;
   price_cents: number;

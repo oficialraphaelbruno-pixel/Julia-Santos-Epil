@@ -28,20 +28,30 @@ export interface Slot {
 const uuid = z.uuid();
 
 const offerIdsSchema = z.array(z.uuid()).max(5);
+/** Um ou mais procedimentos (o 1º é o principal). */
+const serviceIdsSchema = z.array(z.uuid()).min(1).max(5).refine((a) => new Set(a).size === a.length);
+const toIds = (v: string | string[]) => (Array.isArray(v) ? v : [v]);
 
-export async function getAvailableDaysAction(slug: string, serviceId: string, from: string, to: string, offerIds: string[] = []): Promise<string[]> {
-  if (!slugSchema.safeParse(slug).success || !uuid.safeParse(serviceId).success) return [];
+/** Ofertas só valem quando há um único procedimento. */
+async function resolveSelection(businessId: string, ids: string[], offerIds: string[]) {
+  if (ids.length > 1 && offerIds.length) return null;
+  return resolveOffers(businessId, ids[0], offerIds);
+}
+
+export async function getAvailableDaysAction(slug: string, serviceIds: string | string[], from: string, to: string, offerIds: string[] = []): Promise<string[]> {
+  const ids = serviceIdsSchema.safeParse(toIds(serviceIds));
+  if (!slugSchema.safeParse(slug).success || !ids.success) return [];
   if (!dateKeySchema.safeParse(from).success || !dateKeySchema.safeParse(to).success) return [];
   if (!offerIdsSchema.safeParse(offerIds).success) return [];
   if (!(await checkRateLimit("dias", 90, 60))) return [];
   const business = await getPublicBusiness(slug);
   if (!business) return [];
-  const offers = await resolveOffers(business.id, serviceId, offerIds);
+  const offers = await resolveSelection(business.id, ids.data, offerIds);
   if (!offers) return [];
   const db = createServiceClient();
-  const { data, error } = await db.rpc("get_available_days_v2", {
+  const { data, error } = await db.rpc("get_available_days_v3", {
     p_business_id: business.id,
-    p_service_id: serviceId,
+    p_service_ids: ids.data,
     p_from: from,
     p_to: to,
     p_extra_minutes: offers.minutes,
@@ -50,18 +60,19 @@ export async function getAvailableDaysAction(slug: string, serviceId: string, fr
   return (data as string[]) ?? [];
 }
 
-export async function getAvailableSlotsAction(slug: string, serviceId: string, day: string, offerIds: string[] = []): Promise<Slot[]> {
-  if (!slugSchema.safeParse(slug).success || !uuid.safeParse(serviceId).success || !dateKeySchema.safeParse(day).success) return [];
+export async function getAvailableSlotsAction(slug: string, serviceIds: string | string[], day: string, offerIds: string[] = []): Promise<Slot[]> {
+  const ids = serviceIdsSchema.safeParse(toIds(serviceIds));
+  if (!slugSchema.safeParse(slug).success || !ids.success || !dateKeySchema.safeParse(day).success) return [];
   if (!offerIdsSchema.safeParse(offerIds).success) return [];
   if (!(await checkRateLimit("horarios", 120, 60))) return [];
   const business = await getPublicBusiness(slug);
   if (!business) return [];
-  const offers = await resolveOffers(business.id, serviceId, offerIds);
+  const offers = await resolveSelection(business.id, ids.data, offerIds);
   if (!offers) return [];
   const db = createServiceClient();
-  const { data, error } = await db.rpc("get_available_slots_v2", {
+  const { data, error } = await db.rpc("get_available_slots_v3", {
     p_business_id: business.id,
-    p_service_id: serviceId,
+    p_service_ids: ids.data,
     p_day: day,
     p_extra_minutes: offers.minutes,
     p_exclude_appointment_id: null,
@@ -72,7 +83,7 @@ export async function getAvailableSlotsAction(slug: string, serviceId: string, d
     start: new Date(s.slot_start).toISOString(),
     end: new Date(s.slot_end).toISOString(),
   }));
-  return (await filterSlotsByGoogle(business.id, serviceId, slots)).slots;
+  return (await filterSlotsByGoogle(business.id, ids.data[0], slots)).slots;
 }
 
 export interface BookingCreated {
@@ -92,16 +103,17 @@ export interface ReferralPreview {
 }
 
 /** Prévia do desconto de indicação na revisão (não consome nada). */
-export async function previewReferralAction(slug: string, serviceId: string, phone: string, email: string, code?: string | null): Promise<ReferralPreview | null> {
-  if (!slugSchema.safeParse(slug).success || !uuid.safeParse(serviceId).success) return null;
+export async function previewReferralAction(slug: string, serviceIds: string | string[], phone: string, email: string, code?: string | null): Promise<ReferralPreview | null> {
+  const ids = serviceIdsSchema.safeParse(toIds(serviceIds));
+  if (!slugSchema.safeParse(slug).success || !ids.success) return null;
   if (!(await checkRateLimit("indicacao", 20, 600))) return null;
   const business = await getPublicBusiness(slug);
   if (!business) return null;
   const p = normalizeBrazilPhone(phone);
   if (!p) return null;
-  const { data } = await createServiceClient().rpc("referral_preview", {
+  const { data } = await createServiceClient().rpc("referral_preview_multi", {
     p_business_id: business.id,
-    p_service_id: serviceId,
+    p_service_ids: ids.data,
     p_phone: p,
     p_email: (email ?? "").trim().toLowerCase().slice(0, 160),
     p_code: cleanReferralCode(code ?? null),
@@ -118,17 +130,18 @@ export interface CouponPreview {
 }
 
 /** Prévia do cupom (não consome o uso; o uso é confirmado ao concluir o agendamento). */
-export async function previewCouponAction(slug: string, serviceId: string, code: string, phone: string): Promise<ActionResult<CouponPreview>> {
-  if (!slugSchema.safeParse(slug).success || !uuid.safeParse(serviceId).success) return { ok: false, error: "Dados inválidos." };
+export async function previewCouponAction(slug: string, serviceIds: string | string[], code: string, phone: string): Promise<ActionResult<CouponPreview>> {
+  const ids = serviceIdsSchema.safeParse(toIds(serviceIds));
+  if (!slugSchema.safeParse(slug).success || !ids.success) return { ok: false, error: "Dados inválidos." };
   const clean = code.trim().toUpperCase().replace(/\s+/g, "");
   if (!/^[A-Z0-9_-]{3,30}$/.test(clean)) return { ok: false, error: friendlyDbError("CUPOM_INVALIDO") };
   if (!(await checkRateLimit("cupom", 20, 600))) return { ok: false, error: "Muitas tentativas. Aguarde alguns minutos." };
   const business = await getPublicBusiness(slug);
   if (!business) return { ok: false, error: "Empresa não encontrada." };
-  const { data, error } = await createServiceClient().rpc("coupon_check", {
+  const { data, error } = await createServiceClient().rpc("coupon_check_multi", {
     p_business_id: business.id,
     p_code: clean,
-    p_service_id: serviceId,
+    p_service_ids: ids.data,
     p_phone: normalizeBrazilPhone(phone) ?? null,
     p_lock: false,
   });
@@ -141,6 +154,8 @@ export async function previewCouponAction(slug: string, serviceId: string, code:
 export async function createBookingAction(input: {
   slug: string;
   serviceId: string;
+  /** Procedimentos adicionais escolhidos (além do principal). */
+  moreServiceIds?: string[];
   startsAt: string;
   client: unknown;
   couponCode?: string;
@@ -169,21 +184,27 @@ export async function createBookingAction(input: {
     return { ok: false, error: "É necessário aceitar os Termos de Uso e a política de cancelamento.", fieldErrors: { terms: "Aceite os termos para continuar" } };
   }
 
+  const ids = serviceIdsSchema.safeParse([base.data.serviceId, ...(input.moreServiceIds ?? [])]);
+  if (!ids.success) return { ok: false, error: friendlyDbError("SERVICO_INDISPONIVEL") };
   const offerIds = offerIdsSchema.safeParse(input.offerIds ?? []);
-  const offers = offerIds.success ? await resolveOffers(business.id, base.data.serviceId, offerIds.data) : null;
+  const offers = offerIds.success ? await resolveSelection(business.id, ids.data, offerIds.data) : null;
   if (!offers) return { ok: false, error: friendlyDbError("OFERTA_INDISPONIVEL") };
+  const { services: publicServices } = await getPublicBookingData(business.id);
+  const moreMinutes = ids.data
+    .slice(1)
+    .reduce((t, id) => t + (publicServices.find((s) => s.id === id)?.duration_minutes ?? 0), 0);
 
   // Agenda externa (Google): recusa conflito; se a consulta falhar, o pedido fica pendente.
-  const external = await checkSlotAgainstGoogle(business.id, base.data.serviceId, base.data.startsAt, offers.minutes);
+  const external = await checkSlotAgainstGoogle(business.id, base.data.serviceId, base.data.startsAt, offers.minutes + moreMinutes);
   if (external.busy) {
     return { ok: false, error: friendlyDbError("HORARIO_INDISPONIVEL"), fieldErrors: { _code: "HORARIO_INDISPONIVEL" } };
   }
 
   const { token, hash } = newManageToken();
   const db = createServiceClient();
-  const { data, error } = await db.rpc("create_online_booking_v4", {
+  const { data, error } = await db.rpc("create_online_booking_v5", {
     p_business_id: business.id,
-    p_service_id: base.data.serviceId,
+    p_service_ids: ids.data,
     p_starts_at: base.data.startsAt,
     p_full_name: parsed.data.fullName,
     p_phone: parsed.data.phone,

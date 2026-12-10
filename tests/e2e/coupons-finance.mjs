@@ -85,6 +85,7 @@ async function reachReview(ctx, phone, name) {
   const p = await ctx.newPage();
   await p.goto(`${BASE}/agendar/julia-santos-epil`);
   await p.getByRole("button", { name: new RegExp(`Virilha ${stamp}`) }).click();
+  await p.getByTestId("servicos-continuar").click();
   await pickDay(p, 6);
   const slots = p.locator("button[aria-pressed]").filter({ hasText: /^\d{2}:\d{2}$/ });
   await slots.first().waitFor();

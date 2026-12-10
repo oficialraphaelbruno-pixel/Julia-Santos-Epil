@@ -189,11 +189,14 @@ export default async function AppointmentPage({ params, searchParams }: { params
               </div>
               {a.extras?.length ? (
                 <div className="col-span-2" data-testid="agendamento-extras">
-                  <dt className="text-muted">Serviços extras (oferta)</dt>
+                  <dt className="text-muted">
+                    {a.extras.every((e) => e.kind === "servico") ? "Procedimentos adicionais" : "Serviços extras"}
+                  </dt>
                   <dd>
-                    {a.extras.map((e) => (
-                      <span key={e.offer_id} className="block">
+                    {a.extras.map((e, i) => (
+                      <span key={e.offer_id ?? `${e.service_id}-${i}`} className="block">
                         {e.name}: {formatMoney(e.price_cents)}
+                        {e.kind === "servico" ? null : <span className="text-[12px] text-muted"> (oferta)</span>}
                         {e.original_price_cents > e.price_cents ? (
                           <span className="text-[12px] text-muted"> (de {formatMoney(e.original_price_cents)})</span>
                         ) : null}

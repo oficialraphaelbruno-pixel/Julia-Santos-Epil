@@ -78,7 +78,13 @@ export function BookingWizard(props: Props) {
   const initial = services.find((s) => s.id === props.initialServiceId);
 
   const [step, setStep] = useState(initial ? 1 : 0);
-  const [service, setService] = useState<PublicService | null>(initial ?? null);
+  // Um ou mais procedimentos, na ordem em que foram escolhidos (o 1º é o principal).
+  const [selected, setSelected] = useState<PublicService[]>(initial ? [initial] : []);
+  const service = selected[0] ?? null;
+  const serviceIds = useMemo(() => selected.map((s) => s.id), [selected]);
+  const multi = selected.length > 1;
+  const listPrice = selected.reduce((t, s) => t + s.price_cents, 0);
+  const servicesMinutes = selected.reduce((t, s) => t + s.duration_minutes, 0);
   const [day, setDay] = useState<string | null>(null);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -97,13 +103,17 @@ export function BookingWizard(props: Props) {
   const [couponError, setCouponError] = useState<string | null>(null);
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [offerIds, setOfferIds] = useState<string[]>([]);
-  const serviceOffers = useMemo(() => (props.offers ?? []).filter((o) => o.serviceId === service?.id), [props.offers, service?.id]);
+  // Ofertas especiais só aparecem quando há um único procedimento escolhido.
+  const serviceOffers = useMemo(
+    () => (multi ? [] : (props.offers ?? []).filter((o) => o.serviceId === service?.id)),
+    [props.offers, service?.id, multi],
+  );
   const chosenOffers = serviceOffers.filter((o) => offerIds.includes(o.id));
   const extrasPrice = chosenOffers.reduce((t, o) => t + o.priceCents, 0);
   const [refPreview, setRefPreview] = useState<ReferralPreview | null>(null);
   // Desconto de indicação não acumula com cupom
   const referralDiscount = !coupon && refPreview ? refPreview.discountCents : 0;
-  const finalPrice = (coupon ? coupon.finalCents : (service?.price_cents ?? 0)) + extrasPrice - referralDiscount;
+  const finalPrice = (coupon ? coupon.finalCents : listPrice) + extrasPrice - referralDiscount;
   const depositPreview = Math.round((finalPrice * settings.deposit_percent) / 100);
 
   const form = useForm<ClientDetailsInput>({
@@ -117,21 +127,21 @@ export function BookingWizard(props: Props) {
   }, [step, result]);
 
   const loadDays = useCallback(
-    (from: string, to: string) => (service ? getAvailableDaysAction(business.slug, service.id, from, to, offerIds) : Promise.resolve([])),
-    [business.slug, service, offerIds],
+    (from: string, to: string) => (serviceIds.length ? getAvailableDaysAction(business.slug, serviceIds, from, to, offerIds) : Promise.resolve([])),
+    [business.slug, serviceIds, offerIds],
   );
 
   const loadSlots = useCallback(
     async (d: string) => {
-      if (!service) return;
+      if (!serviceIds.length) return;
       setSlotsLoading(true);
       try {
-        setSlots(await getAvailableSlotsAction(business.slug, service.id, d, offerIds));
+        setSlots(await getAvailableSlotsAction(business.slug, serviceIds, d, offerIds));
       } finally {
         setSlotsLoading(false);
       }
     },
-    [business.slug, service, offerIds],
+    [business.slug, serviceIds, offerIds],
   );
 
   // Horário escolhido na assistente: abre direto na etapa de dados, se o horário ainda estiver livre.
@@ -166,6 +176,21 @@ export function BookingWizard(props: Props) {
     return groups;
   }, [services, categories]);
 
+  function toggleService(s: PublicService) {
+    setSelected((list) => {
+      if (list.some((x) => x.id === s.id)) return list.filter((x) => x.id !== s.id);
+      if (list.length >= 5) return list;
+      return [...list, s];
+    });
+    setOfferIds([]);
+    setDay(null);
+    setSlot(null);
+    setSlots([]);
+    setCoupon(null);
+    setRefPreview(null);
+    setNotice(null);
+  }
+
   function submit() {
     if (!service || !slot) return;
     setNotice(null);
@@ -173,6 +198,7 @@ export function BookingWizard(props: Props) {
       const res = await createBookingAction({
         slug: business.slug,
         serviceId: service.id,
+        moreServiceIds: serviceIds.slice(1),
         startsAt: slot.start,
         client: { ...form.getValues(), privacy: privacyOk, terms: termsOk },
         couponCode: coupon?.code,
@@ -209,17 +235,18 @@ export function BookingWizard(props: Props) {
   }
 
   // ======================= CONFIRMAÇÃO =======================
+  const selectedNames = selected.map((s) => s.name).join(" + ");
   if (result && service && slot) {
     const manageUrl = `${siteUrl}/agendamento/${result.token}`;
     const event = {
       uid: result.reference,
-      title: `${service.name} — ${business.name}`,
+      title: `${selectedNames} — ${business.name}`,
       description: `Referência: ${result.reference}\nGerenciar: ${manageUrl}`,
       location: eventLocation(business.name, business),
       startsAt: slot.start,
       endsAt: slot.end,
     };
-    const waMsg = `Olá! Acabei de agendar pelo site ✨\nReferência: ${result.reference}\nProcedimento: ${service.name}\nData: ${formatDate(slot.start, tz)} às ${formatTime(slot.start, tz)}`;
+    const waMsg = `Olá! Acabei de agendar pelo site ✨\nReferência: ${result.reference}\nProcedimento: ${selectedNames}\nData: ${formatDate(slot.start, tz)} às ${formatTime(slot.start, tz)}`;
     return (
       <div className="animate-fade-up mx-auto max-w-xl text-center">
         <div className="mx-auto grid size-20 place-items-center rounded-full bg-[linear-gradient(135deg,#c9a35f,#92702e)] text-white shadow-lift">
@@ -242,7 +269,7 @@ export function BookingWizard(props: Props) {
             </span>
           </div>
           <Summary
-            service={service}
+            services={selected}
             slot={slot}
             tz={tz}
             professionalName={professionalName}
@@ -394,49 +421,91 @@ export function BookingWizard(props: Props) {
                 <div key={g.name || "todos"}>
                   {g.name ? <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-gold-dark">{g.name}</p> : null}
                   <div className="space-y-3">
-                    {g.items.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => {
-                          if (service?.id !== s.id) setOfferIds([]);
-                          setService(s);
-                          setDay(null);
-                          setSlot(null);
-                          setStep(1);
-                        }}
-                        className={cn(
-                          "group flex w-full items-center gap-4 rounded-3xl border bg-white p-5 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-champagne hover:shadow-lift",
-                          service?.id === s.id ? "border-gold" : "border-line",
-                        )}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-display text-lg leading-snug text-ink">{s.name}</p>
-                          {s.description ? <p className="mt-1 line-clamp-2 text-sm text-muted">{s.description}</p> : null}
-                          <p className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-muted">
-                            <Clock className="size-3.5 text-gold" /> {formatDuration(s.duration_minutes)}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-display text-xl text-gold-dark">{formatMoney(s.price_cents)}</p>
-                          <span className="mt-2 inline-block text-xs font-medium uppercase tracking-wider text-gold opacity-80 transition group-hover:opacity-100">
-                            Escolher →
+                    {g.items.map((s) => {
+                      const on = serviceIds.includes(s.id);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          aria-pressed={on}
+                          data-testid={`escolher-${s.id}`}
+                          onClick={() => toggleService(s)}
+                          className={cn(
+                            "group flex w-full items-center gap-4 rounded-3xl border bg-white p-5 text-left shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-champagne hover:shadow-lift",
+                            on ? "border-gold ring-2 ring-champagne/60" : "border-line",
+                          )}
+                        >
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "grid size-6 shrink-0 place-items-center rounded-full border-2 transition",
+                              on ? "border-gold bg-gold text-white" : "border-line text-transparent group-hover:border-champagne",
+                            )}
+                          >
+                            <Check className="size-3.5" strokeWidth={3} />
                           </span>
-                        </div>
-                      </button>
-                    ))}
+                          <div className="min-w-0 flex-1">
+                            <p className="font-display text-lg leading-snug text-ink">{s.name}</p>
+                            {s.description ? <p className="mt-1 line-clamp-2 text-sm text-muted">{s.description}</p> : null}
+                            <p className="mt-2 inline-flex items-center gap-1.5 text-[13px] text-muted">
+                              <Clock className="size-3.5 text-gold" /> {formatDuration(s.duration_minutes)}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-display text-xl text-gold-dark">{formatMoney(s.price_cents)}</p>
+                            <span className="mt-2 inline-block text-xs font-medium uppercase tracking-wider text-gold opacity-80 transition group-hover:opacity-100">
+                              {on ? "Escolhido ✓" : selected.length ? "+ Adicionar" : "Escolher"}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
             </div>
           )}
+          {selected.length ? (
+            <div className="sticky bottom-3 z-20 mt-6" data-testid="servicos-resumo">
+              <div className="rounded-3xl border border-champagne bg-white/95 p-4 shadow-lift backdrop-blur">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-semibold uppercase tracking-[0.16em] text-gold-dark">
+                      {selected.length === 1 ? "1 procedimento" : `${selected.length} procedimentos`}
+                    </p>
+                    <p className="mt-0.5 line-clamp-2 text-[14px] text-ink" data-testid="servicos-nomes">
+                      {selectedNames}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="font-display text-xl text-gold-dark" data-testid="servicos-total">
+                      {formatMoney(listPrice)}
+                    </p>
+                    <p className="inline-flex items-center gap-1 text-[12.5px] text-muted" data-testid="servicos-duracao">
+                      <Clock className="size-3.5 text-gold" /> {formatDuration(servicesMinutes)}
+                    </p>
+                  </div>
+                </div>
+                <Button type="button" className="mt-3 w-full" onClick={() => setStep(1)} data-testid="servicos-continuar">
+                  Continuar
+                </Button>
+                {selected.length < 5 ? (
+                  <p className="mt-2 text-center text-[12px] text-muted">Quer fazer mais de um? Toque em outro procedimento para adicionar.</p>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
       {/* ETAPA 2 — DATA */}
       {step === 1 && service ? (
         <section className="animate-fade-up">
-          <StepTitle icon={<CalendarDays />} title="Escolha a data" subtitle={service.name} />
+          <StepTitle
+            icon={<CalendarDays />}
+            title="Escolha a data"
+            subtitle={multi ? `${selectedNames} · ${formatDuration(servicesMinutes)} no total` : service.name}
+          />
           {serviceOffers.length ? (
             <div className="mb-6 rounded-3xl border-2 border-dashed border-champagne bg-white p-5 shadow-soft" data-testid="offers">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-gold-dark">
@@ -489,7 +558,7 @@ export function BookingWizard(props: Props) {
             </div>
           ) : null}
           <BookingCalendar
-            key={offerIds.join(",") || "sem-oferta"}
+            key={`${serviceIds.join(",")}|${offerIds.join(",") || "sem-oferta"}`}
             todayKey={todayKey}
             maxKey={maxKey}
             selected={day}
@@ -535,11 +604,11 @@ export function BookingWizard(props: Props) {
               setNotice(null);
               setStep(4);
               setRefPreview(null);
-              void previewReferralAction(business.slug, service.id, values.phone, values.email ?? "", props.referral?.code).then(setRefPreview);
+              void previewReferralAction(business.slug, serviceIds, values.phone, values.email ?? "", props.referral?.code).then(setRefPreview);
               if (linkCoupon && linkCouponPending && !coupon) {
                 setLinkCouponPending(false);
                 setApplyingCoupon(true);
-                const r = await previewCouponAction(business.slug, service.id, linkCoupon.code, values.phone);
+                const r = await previewCouponAction(business.slug, serviceIds, linkCoupon.code, values.phone);
                 setApplyingCoupon(false);
                 if (r.ok && r.data) {
                   setCoupon(r.data);
@@ -591,7 +660,7 @@ export function BookingWizard(props: Props) {
           <StepTitle icon={<Check />} title="Revise seu agendamento" />
           <div className="rounded-3xl border border-line bg-white p-6 shadow-soft">
             <Summary
-              service={service}
+              services={selected}
               slot={slot}
               tz={tz}
               professionalName={professionalName}
@@ -654,7 +723,7 @@ export function BookingWizard(props: Props) {
                       data-testid="apply-coupon"
                       onClick={async () => {
                         setApplyingCoupon(true);
-                        const r = await previewCouponAction(business.slug, service.id, couponInput, form.getValues("phone"));
+                        const r = await previewCouponAction(business.slug, serviceIds, couponInput, form.getValues("phone"));
                         setApplyingCoupon(false);
                         if (r.ok && r.data) {
                           setCoupon(r.data);
@@ -694,7 +763,7 @@ export function BookingWizard(props: Props) {
                   <span className="font-medium text-ink">
                     Sinal ({settings.deposit_percent}%) {settings.deposit_provider === "infinitepay" ? "via Pix ou cartão" : "via Pix"}
                   </span>
-                  <span className="font-display text-xl text-gold-dark">
+                  <span className="shrink-0 whitespace-nowrap font-display text-xl text-gold-dark">
                     {formatMoney(depositPreview)}
                   </span>
                 </div>
@@ -763,7 +832,7 @@ export function BookingWizard(props: Props) {
 }
 
 function Summary({
-  service,
+  services,
   slot,
   tz,
   professionalName,
@@ -772,7 +841,7 @@ function Summary({
   referralDiscount = 0,
   referralLabel = "Desconto por indicação",
 }: {
-  service: PublicService;
+  services: PublicService[];
   slot: Slot;
   tz: string;
   professionalName: string | null;
@@ -783,30 +852,37 @@ function Summary({
 }) {
   const extrasPrice = extras.reduce((t, o) => t + o.priceCents, 0);
   const extrasMinutes = extras.reduce((t, o) => t + o.durationMinutes, 0);
-  const mainPrice = coupon ? coupon.finalCents : service.price_cents;
-  const rows = [
-    ["Procedimento", extras.length ? [service.name, ...extras.map((o) => o.name)].join(" + ") : service.name],
+  const listPrice = services.reduce((t, s) => t + s.price_cents, 0);
+  const minutes = services.reduce((t, s) => t + s.duration_minutes, 0) + extrasMinutes;
+  const multi = services.length > 1;
+  const itemized = multi || extras.length > 0;
+  const mainPrice = coupon ? coupon.finalCents : listPrice;
+  const rows: [string, string][] = [
+    ["Procedimento" + (multi ? "s" : ""), [...services.map((s) => s.name), ...extras.map((o) => o.name)].join(" + ")],
     ["Data", `${formatDate(slot.start, tz)} (${formatLongDate(slot.start, tz).split(",")[0]})`],
     ["Horário", `${formatTime(slot.start, tz)} às ${formatTime(slot.end, tz)}`],
-    ["Duração", formatDuration(service.duration_minutes + extrasMinutes)],
+    [itemized ? "Duração total" : "Duração", formatDuration(minutes)],
+    ...(itemized ? services.map((s) => [s.name, formatMoney(s.price_cents)] as [string, string]) : []),
+    ...extras.map((o) => [`${o.name} (oferta)`, formatMoney(o.priceCents)] as [string, string]),
     ...(coupon
-      ? [
-          [extras.length ? `Valor de ${service.name}` : "Valor do procedimento", formatMoney(coupon.originalCents)],
+      ? ([
+          ...(itemized ? [] : [["Valor do procedimento", formatMoney(coupon.originalCents)]]),
           [`Desconto (${coupon.code})`, `− ${formatMoney(coupon.discountCents)}`],
-        ]
-      : extras.length
-        ? [[service.name, formatMoney(service.price_cents)]]
-        : []),
-    ...(!coupon && referralDiscount > 0 && !extras.length ? [["Valor do procedimento", formatMoney(service.price_cents)]] : []),
-    ...(!coupon && referralDiscount > 0 ? [[referralLabel, `− ${formatMoney(referralDiscount)}`]] : []),
-    ...extras.map((o) => [`${o.name} (oferta)`, formatMoney(o.priceCents)]),
-    [coupon || extras.length || referralDiscount > 0 ? "Valor final" : "Valor", formatMoney(mainPrice + extrasPrice - (coupon ? 0 : referralDiscount))],
-    ...(professionalName ? [["Profissional", professionalName]] : []),
+        ] as [string, string][])
+      : []),
+    ...(!coupon && referralDiscount > 0
+      ? ([...(itemized ? [] : [["Valor do procedimento", formatMoney(listPrice)]]), [referralLabel, `− ${formatMoney(referralDiscount)}`]] as [string, string][])
+      : []),
+    [
+      coupon || itemized || referralDiscount > 0 ? (itemized ? "Valor total" : "Valor final") : "Valor",
+      formatMoney(mainPrice + extrasPrice - (coupon ? 0 : referralDiscount)),
+    ],
+    ...(professionalName ? ([["Profissional", professionalName]] as [string, string][]) : []),
   ];
   return (
-    <dl className="mt-4 space-y-3 text-[15px]">
-      {rows.map(([k, v]) => (
-        <div key={k} className="flex items-start justify-between gap-4">
+    <dl className="mt-4 space-y-3 text-[15px]" data-testid="booking-summary">
+      {rows.map(([k, v], i) => (
+        <div key={`${k}-${i}`} className="flex items-start justify-between gap-4">
           <dt className="text-muted">{k}</dt>
           <dd className="text-right font-medium text-ink">{v}</dd>
         </div>

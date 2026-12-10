@@ -28,6 +28,7 @@ await step("Q1", "Cliente agenda informando e-mail", async () => {
   await p.goto(`${BASE}/agendar/julia-santos-epil`);
   await p.getByTestId("link-consultar").waitFor();
   await p.getByRole("button", { name: new RegExp(service) }).click();
+  await p.getByTestId("servicos-continuar").click();
   await pickDay(p, 7);
   const slots = p.locator("button[aria-pressed]").filter({ hasText: /^\d{2}:\d{2}$/ });
   await slots.first().waitFor();
