@@ -19,6 +19,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   return (
     <div id="painel-root" className={`min-h-dvh bg-ivory text-ink lg:flex${dark ? " admin-dark" : ""}`}>
       <AdminThemeSync initialDark={dark} />
+      {/* Aplica o "olhinho" (dados ocultos) antes de mostrar a página, sem piscar os números. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `try{if(localStorage.getItem("painel-privacidade")==="on")document.getElementById("painel-root").setAttribute("data-privacy","on")}catch(e){}`,
+        }}
+      />
       <AdminSidebar
         logo={ctx.business.logo_url}
         businessName={ctx.business.name}

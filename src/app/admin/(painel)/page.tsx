@@ -26,6 +26,7 @@ import { formatMoney, formatTime, formatDateKey, toLocalDateKey, todayKey } from
 import { SITE_URL } from "@/lib/env";
 import { whatsappLink, whatsappShareLink } from "@/lib/whatsapp";
 import { daysUntilBirthday } from "@/lib/birthday";
+import { PrivacyToggle } from "@/components/admin/privacy-toggle";
 import { renderTemplate, type Templates } from "@/lib/templates";
 import type { AppointmentStatus } from "@/lib/constants";
 
@@ -131,9 +132,12 @@ export default async function DashboardPage() {
 
   return (
     <>
-      <div className="mb-8">
-        <h1 className="text-[2rem] leading-tight text-ink sm:text-[2.4rem]">Olá, {firstName}! ✨</h1>
-        <p className="mt-1.5 text-[15px] text-muted">Confira seus atendimentos e acompanhe o desempenho do seu studio.</p>
+      <div className="mb-8 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-[2rem] leading-tight text-ink sm:text-[2.4rem]">Olá, {firstName}! ✨</h1>
+          <p className="mt-1.5 text-[15px] text-muted">Confira seus atendimentos e acompanhe o desempenho do seu studio.</p>
+        </div>
+        <PrivacyToggle />
       </div>
 
       {setup.some((s) => !s.done) ? (
@@ -159,13 +163,13 @@ export default async function DashboardPage() {
         <Card className="mb-6" data-testid="birthdays">
           <CardContent>
             <p className="flex items-center gap-2 font-display text-lg">
-              <Cake className="size-5 text-gold" /> Aniversariantes da semana ({birthdays.length})
+              <Cake className="size-5 text-gold" /> Aniversariantes da semana (<span data-sensitive>{birthdays.length}</span>)
             </p>
             <p className="text-sm text-muted">Mande um carinho no dia: um gesto simples que a cliente lembra.</p>
             <ul className="mt-3 divide-y divide-line/70">
               {birthdays.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                  <Link href={`/admin/clientes/${c.id}`} className="font-medium text-ink hover:underline">
+                  <Link href={`/admin/clientes/${c.id}`} className="font-medium text-ink hover:underline" data-sensitive>
                     {c.full_name}
                   </Link>
                   <span className="flex items-center gap-3">
@@ -191,15 +195,15 @@ export default async function DashboardPage() {
       {pendingDeposits.length ? (
         <Card className="mb-6 border-amber-300 bg-amber-50/40" data-testid="pending-deposits">
           <CardContent>
-            <p className="font-display text-lg">Sinais aguardando Pix ({pendingDeposits.length})</p>
+            <p className="font-display text-lg">Sinais aguardando Pix (<span data-sensitive>{pendingDeposits.length}</span>)</p>
             <p className="text-sm text-muted">Confira o recebimento no banco e marque como recebido no agendamento.</p>
             <ul className="mt-3 divide-y divide-amber-200/70">
               {pendingDeposits.map((d) => (
                 <li key={d.id}>
                   <Link href={`/admin/agenda/${d.id}`} className="flex items-center gap-3 py-2.5 text-sm hover:opacity-80">
-                    <span className="flex-1 truncate font-medium">{d.client?.full_name}</span>
+                    <span className="flex-1 truncate font-medium" data-sensitive>{d.client?.full_name}</span>
                     <span className="text-muted">{formatDateKey(toLocalDateKey(d.starts_at, tz), "dd/MM")} {formatTime(d.starts_at, tz)}</span>
-                    <span className="font-medium text-gold-deep">{formatMoney(d.deposit_cents)}</span>
+                    <span className="font-medium text-gold-deep" data-sensitive>{formatMoney(d.deposit_cents)}</span>
                   </Link>
                 </li>
               ))}
@@ -231,10 +235,10 @@ export default async function DashboardPage() {
               <p className="text-[12.5px] text-muted">{s.label}</p>
               <s.icon className="size-4 text-champagne" />
             </div>
-            <p className="mt-2 font-display text-3xl text-ink" data-testid={`stat-${s.label}`}>
+            <p className="mt-2 font-display text-3xl text-ink" data-testid={`stat-${s.label}`} data-sensitive>
               {s.value}
             </p>
-            {s.hint ? <p className="mt-1 text-[12px] text-gold-dark">{s.hint}</p> : null}
+            {s.hint ? <p className="mt-1 text-[12px] text-gold-dark" data-sensitive>{s.hint}</p> : null}
           </div>
         ))}
       </div>
@@ -246,7 +250,9 @@ export default async function DashboardPage() {
               <p className="text-[12.5px] text-muted">{s.label}</p>
               <s.icon className="size-4 text-gold" />
             </div>
-            <p className="mt-2 font-display text-2xl text-gold-deep">{s.value}</p>
+            <p className="mt-2 font-display text-2xl text-gold-deep" data-sensitive data-testid={`money-${s.label}`}>
+              {s.value}
+            </p>
             <p className="mt-1 text-[11.5px] text-muted">{s.hint}</p>
           </div>
         ))}
@@ -275,7 +281,7 @@ export default async function DashboardPage() {
                           <p className="text-[11px] uppercase tracking-wider text-muted">{key === today ? "hoje" : formatDateKey(key, "dd/MM")}</p>
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium">{a.client?.full_name}</p>
+                          <p className="truncate font-medium" data-sensitive>{a.client?.full_name}</p>
                           <p className="truncate text-[13px] text-muted">{a.service_name}</p>
                         </div>
                         <StatusBadge status={a.status} />
@@ -301,7 +307,7 @@ export default async function DashboardPage() {
                     <li key={s.nome}>
                       <div className="flex justify-between text-sm">
                         <span className="truncate">{s.nome}</span>
-                        <span className="tabular-nums text-muted">{s.total}</span>
+                        <span className="tabular-nums text-muted" data-sensitive>{s.total}</span>
                       </div>
                       <div className="mt-1 h-1.5 rounded-full bg-cream">
                         <div className="h-full rounded-full bg-[linear-gradient(90deg,#c9a35f,#92702e)]" style={{ width: `${(s.total / max) * 100}%` }} />

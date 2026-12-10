@@ -193,3 +193,15 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Olhinho do painel (modo apresentação): com data-privacy="on" no #painel-root,
+ * tudo que tem data-sensitive fica embaçado e não pode ser selecionado/copiado.
+ */
+#painel-root [data-sensitive] {
+  transition: filter 0.2s ease;
+}
+#painel-root[data-privacy="on"] [data-sensitive] {
+  filter: blur(8px);
+  user-select: none;
+}
