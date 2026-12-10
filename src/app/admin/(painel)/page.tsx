@@ -26,6 +26,7 @@ import { formatMoney, formatTime, formatDateKey, toLocalDateKey, todayKey } from
 import { SITE_URL } from "@/lib/env";
 import { whatsappLink, whatsappShareLink } from "@/lib/whatsapp";
 import { daysUntilBirthday } from "@/lib/birthday";
+import { renderTemplate, type Templates } from "@/lib/templates";
 import type { AppointmentStatus } from "@/lib/constants";
 
 export const metadata: Metadata = { title: "Painel de Controle" };
@@ -43,6 +44,10 @@ interface Dashboard {
   previsto_mes_cents: number;
   ticket_medio_cents: number;
   servicos_top: { nome: string; total: number }[];
+}
+
+function birthdaysNeeded(rows: unknown): boolean {
+  return Array.isArray(rows) && rows.length > 0;
 }
 
 export default async function DashboardPage() {
@@ -77,7 +82,11 @@ export default async function DashboardPage() {
       .not("birthday", "is", null)
       .not("phone", "like", "00%"),
   ]);
-  // Aniversariantes de hoje e dos próximos 7 dias
+  // Aniversariantes de hoje e dos próximos 7 dias (texto editável em Comunicação)
+  const { data: notif } = birthdaysNeeded(bdays)
+    ? await ctx.supabase.from("notification_settings").select("templates").eq("business_id", ctx.business.id).maybeSingle()
+    : { data: null };
+  const customTemplates = (notif?.templates as Templates | null) ?? null;
   const birthdays = ((bdays ?? []) as { id: string; full_name: string; phone: string; birthday: string }[])
     .map((c) => ({ ...c, inDays: daysUntilBirthday(c.birthday, today) }))
     .filter((c) => c.inDays <= 7)
@@ -164,10 +173,7 @@ export default async function DashboardPage() {
                       {c.inDays === 0 ? "Hoje! 🎉" : `${formatDateKey(c.birthday, "dd/MM")} · em ${c.inDays} dia(s)`}
                     </span>
                     <a
-                      href={whatsappLink(
-                        c.phone,
-                        `Feliz aniversário, ${c.full_name.split(" ")[0]}! 🎉💛 Que seu novo ciclo seja cheio de cuidado, saúde e autoestima. Um beijo da ${ctx.business.name} ✨`,
-                      )}
+                      href={whatsappLink(c.phone, renderTemplate("aniversario", { nome: c.full_name, empresa: ctx.business.name }, customTemplates))}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="rounded-full bg-[#1f9d55] px-3 py-1 text-[12px] font-medium text-white hover:bg-[#178246]"

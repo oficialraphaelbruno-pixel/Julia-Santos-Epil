@@ -1,6 +1,6 @@
 import { formatDate, formatTime } from "@/lib/format";
 
-export type TemplateKey = "confirmacao" | "lembrete" | "cancelamento" | "reagendamento" | "recebido" | "sinal" | "orientacoes_pre" | "orientacoes_pos";
+export type TemplateKey = "confirmacao" | "lembrete" | "cancelamento" | "reagendamento" | "recebido" | "sinal" | "orientacoes_pre" | "orientacoes_pos" | "aniversario";
 
 export const TEMPLATE_LABELS: Record<TemplateKey, string> = {
   recebido: "Agendamento recebido (aguardando confirmação)",
@@ -11,6 +11,7 @@ export const TEMPLATE_LABELS: Record<TemplateKey, string> = {
   sinal: "Cobrança do sinal (Pix)",
   orientacoes_pre: "Orientações pré-procedimento",
   orientacoes_pos: "Orientações pós-procedimento",
+  aniversario: "Aniversário (parabéns pelo WhatsApp)",
 };
 
 /** Modelos padrão. Variáveis: {nome} {servico} {data} {horario} {empresa} {link} {sinal} {pix} {orientacoes} */
@@ -31,6 +32,8 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, string> = {
     "Olá, {nome}! 💛\nSeguem as orientações para o seu atendimento de {servico} em {data} às {horario}:\n\n{orientacoes}\n\nQualquer dúvida, estou por aqui. ✨",
   orientacoes_pos:
     "Olá, {nome}! ✨\nObrigada pela visita à {empresa}! Seguem os cuidados após o seu atendimento de {servico}:\n\n{orientacoes}\n\nQualquer dúvida, é só chamar. 💛",
+  aniversario:
+    "Feliz aniversário, {nome}! 🎉💛 Que seu novo ciclo seja cheio de cuidado, saúde e autoestima. Um beijo da {empresa} ✨",
 };
 
 export type Templates = Partial<Record<TemplateKey, string>>;

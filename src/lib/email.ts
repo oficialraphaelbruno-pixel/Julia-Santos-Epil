@@ -61,6 +61,67 @@ export async function sendEmail(opts: {
   }
 }
 
+/** Chave da API do Resend: RESEND_API_KEY ou, se o SMTP já é o do Resend, a mesma senha do SMTP. */
+function resendApiKey() {
+  if (process.env.RESEND_API_KEY) return process.env.RESEND_API_KEY;
+  const c = emailConfig();
+  return c.host.includes("resend") && c.pass.startsWith("re_") ? c.pass : "";
+}
+
+export type SendResult = Awaited<ReturnType<typeof sendEmail>>;
+
+/**
+ * Envia usando um modelo publicado no Resend (editável lá). Se o modelo não existir,
+ * não estiver publicado ou o Resend não estiver configurado, devolve fallback=true para
+ * o chamador enviar a versão padrão do sistema. Falhas de rede/servidor não caem no
+ * padrão (evita e-mail duplicado); o envio é tentado de novo no dia seguinte.
+ */
+export async function sendResendTemplate(opts: {
+  template: string;
+  variables: Record<string, string | number>;
+  to: string;
+  replyTo?: string | null;
+  fromName?: string;
+  unsubscribeUrl?: string;
+  idempotencyKey?: string;
+}): Promise<SendResult & { fallback?: boolean }> {
+  const key = resendApiKey();
+  const c = emailConfig();
+  if (!key || !c.configured) return { ok: false, skipped: true, error: "Resend não configurado", fallback: true };
+  const from = opts.fromName && !c.from.includes("<") ? `${opts.fromName.replace(/[<>"]/g, "")} <${c.from}>` : c.from;
+  try {
+    const res = await fetch(`${process.env.RESEND_API_BASE ?? "https://api.resend.com"}/emails`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+        ...(opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : {}),
+      },
+      body: JSON.stringify({
+        from,
+        to: [opts.to],
+        ...(opts.replyTo ? { reply_to: opts.replyTo } : {}),
+        template: { id: opts.template, variables: opts.variables },
+        ...(opts.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${opts.unsubscribeUrl}>` } } : {}),
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
+    if (res.ok && body.id) return { ok: true, id: body.id };
+    const error = `Resend ${res.status}: ${body.message ?? "falha"}`;
+    // 4xx de modelo/validação: usa a versão padrão. 401/403/429/5xx: tenta de novo depois.
+    const fallback = res.status === 404 || res.status === 422 || res.status === 400;
+    return { ok: false, skipped: false, error, fallback };
+  } catch (e) {
+    return { ok: false, skipped: false, error: e instanceof Error ? e.message : "Falha no envio" };
+  }
+}
+
+/** Escapa um texto que vai dentro do HTML de um modelo do Resend (variáveis {{{...}}}). */
+export function escTemplateVar(s: string) {
+  return esc(s);
+}
+
 function esc(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

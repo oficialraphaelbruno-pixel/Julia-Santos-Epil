@@ -142,6 +142,7 @@ const SUBJECTS: Record<TemplateKey, string> = {
   sinal: "Seu horário está reservado — falta o sinal",
   orientacoes_pre: "Orientações para o seu atendimento",
   orientacoes_pos: "Cuidados após o seu atendimento 💛",
+  aniversario: "Feliz aniversário! 🎉",
 };
 
 /** Envia as comunicações automáticas configuradas (e-mail e, se ativado, WhatsApp oficial). */

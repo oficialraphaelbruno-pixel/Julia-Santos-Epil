@@ -84,13 +84,13 @@ export interface ReturnResult {
   healthNote: boolean;
 }
 
-const HAIR_TITLE: Record<HairAnswer, string> = {
+export const HAIR_TITLE: Record<HairAnswer, string> = {
   cresceu: "Está na hora do seu próximo horário!",
   aparecendo: "Ótimo momento para garantir o seu próximo horário",
   lisinho: "Que bom que você está gostando do resultado!",
 };
 
-const BLOCKER_TEXT: Record<BlockerAnswer, string> = {
+export const BLOCKER_TEXT: Record<BlockerAnswer, string> = {
   tempo: "Agendar pelo site leva um minutinho e mostra só os horários livres de verdade. Você escolhe o que encaixa na sua rotina e recebe a confirmação por e-mail.",
   valor: "Os cupons do studio chegam primeiro por e-mail para quem está inscrita nas novidades, como você. Fique de olho na sua caixa de entrada.",
   esqueci: "A gente te ajuda a lembrar: agende agora e receba a confirmação por e-mail, sem precisar criar conta.",

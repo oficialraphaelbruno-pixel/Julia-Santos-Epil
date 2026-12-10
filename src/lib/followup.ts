@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/admin";
-import { emailConfig, renderEmailHtml, sendEmail } from "@/lib/email";
+import { emailConfig, escTemplateVar, renderEmailHtml, sendEmail, sendResendTemplate, type SendResult } from "@/lib/email";
 import { addDaysKey, localToUtcIso, todayKey } from "@/lib/format";
 import { formatPhone, isAnonymizedPhone } from "@/lib/phone";
 import { SITE_URL } from "@/lib/env";
@@ -10,6 +10,7 @@ import { hashToken } from "@/lib/tokens";
 import { whatsappLink } from "@/lib/whatsapp";
 import { discountText } from "@/lib/coupon-code";
 import { parseReturnAnswers, thirdEmail, type ReturnQuizAnswers } from "@/lib/return-quiz";
+import { FOLLOWUP_TEMPLATES, thirdTemplateFor, type FollowupTemplateKey, type FollowupVariables } from "@/lib/followup-templates";
 
 /**
  * Sequência de retorno (follow-up automático), uma por atendimento concluído:
@@ -68,6 +69,31 @@ async function logMessage(
   });
 }
 
+/**
+ * Envia pelo modelo do Resend (editável lá); se o modelo não existir/estiver em rascunho,
+ * usa o texto padrão do sistema.
+ */
+async function sendFollowupEmail(
+  key: FollowupTemplateKey,
+  vars: FollowupVariables,
+  base: { to: string; replyTo: string | null; fromName: string; unsubscribeUrl: string; dedupe: string },
+  fallback: () => Promise<SendResult>,
+): Promise<SendResult> {
+  const text = new Set(["NOME", "EMPRESA", "SERVICO", "DIAS", "TITULO", "EXTRA", "BOTAO_TEXTO", "RODAPE"]);
+  const variables = Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, text.has(k) ? escTemplateVar(v) : v]));
+  const r = await sendResendTemplate({
+    template: FOLLOWUP_TEMPLATES[key].alias,
+    variables,
+    to: base.to,
+    replyTo: base.replyTo,
+    fromName: base.fromName,
+    unsubscribeUrl: base.unsubscribeUrl,
+    idempotencyKey: base.dedupe,
+  });
+  if (r.ok || !r.fallback) return r;
+  return fallback();
+}
+
 /** Conteúdo do e-mail 1 (texto aprovado). Exportado para a prévia e os testes. */
 export function firstEmailContent(first: string, service: string, days: number, b: Pick<Biz, "name">) {
   return {
@@ -123,7 +149,11 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
       const first = c!.full_name.split(" ")[0];
       const service = a.service_name.split(" + ")[0];
       const e = firstEmailContent(first, service, days, b);
-      const r = await sendEmail({
+      const vars1: FollowupVariables = {
+        NOME: first, EMPRESA: b.name, SERVICO: service, DIAS: String(days), TITULO: "", EXTRA: "", BOTAO_TEXTO: "", BOTAO_LINK: bookBase,
+        LINK_AGENDAR: bookBase, LINK_QUIZ: quizUrl(token), LINK_SAIR: unsubscribeUrl(token), RODAPE: footer(b),
+      };
+      const r = await sendFollowupEmail("email1", vars1, { to: c!.email!, replyTo: b.email, fromName: b.name, unsubscribeUrl: unsubscribeUrl(token), dedupe: `retorno:${a.id}` }, () => sendEmail({
         to: c!.email!,
         subject: e.subject,
         html: renderEmailHtml({
@@ -141,7 +171,7 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
         replyTo: b.email,
         fromName: b.name,
         unsubscribeUrl: unsubscribeUrl(token),
-      });
+      }));
       await logMessage(db, { business_id: cfg.business_id, appointment_id: a.id, template: "retorno", dedupe: `retorno:${a.id}`, to: c!.email! }, r);
       if (r.ok) {
         await db.from("return_followups").insert({
@@ -200,10 +230,15 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
       const first = c.full_name.split(" ")[0];
       const service = f.appointment.service_name.split(" + ")[0];
       const bookSame = f.appointment.service_id ? `${bookBase}?servico=${f.appointment.service_id}` : bookBase;
+      const baseVars: FollowupVariables = {
+        NOME: first, EMPRESA: b.name, SERVICO: service, DIAS: String(days), TITULO: "", EXTRA: "", BOTAO_TEXTO: "", BOTAO_LINK: bookSame,
+        LINK_AGENDAR: bookSame, LINK_QUIZ: quizUrl(token), LINK_SAIR: unsubscribeUrl(token), RODAPE: footer(b),
+      };
+      const sendBase = { to: c.email!, replyTo: b.email, fromName: b.name, unsubscribeUrl: unsubscribeUrl(token) };
 
       if (due2) {
         const e = secondEmailContent(first, service);
-        const r = await sendEmail({
+        const r = await sendFollowupEmail("email2", baseVars, { ...sendBase, dedupe: `retorno2:${f.appointment_id}` }, () => sendEmail({
           to: c.email!,
           subject: e.subject,
           html: renderEmailHtml({
@@ -223,7 +258,7 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
           replyTo: b.email,
           fromName: b.name,
           unsubscribeUrl: unsubscribeUrl(token),
-        });
+        }));
         await logMessage(db, { business_id: cfg.business_id, appointment_id: f.appointment_id, template: "retorno_quiz", dedupe: `retorno2:${f.appointment_id}`, to: c.email! }, r);
         if (r.ok) {
           await db.from("return_followups").update({ email2_at: new Date().toISOString() }).eq("id", f.id);
@@ -237,7 +272,16 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
       const e = thirdEmail(first, service, answers, { referralLabel, hasWhatsapp: Boolean(wa) });
       const ctaUrl = e.cta === "whatsapp" && wa ? wa : e.cta === "agendar_mesmo" ? bookSame : e.cta === "quiz" ? quizUrl(token) : bookBase;
       const secondary = answers ? (e.cta === "whatsapp" ? { label: "Prefiro já agendar", url: bookSame } : undefined) : { label: "Responder o quiz (1 minuto)", url: quizUrl(token) };
-      const r = await sendEmail({
+      const t3 = thirdTemplateFor(answers, { referralLabel, service });
+      const needsWa = t3.key === "duvida" || t3.key === "saude";
+      const vars3: FollowupVariables = {
+        ...baseVars,
+        TITULO: t3.title,
+        EXTRA: t3.extra,
+        BOTAO_TEXTO: t3.buttonText,
+        BOTAO_LINK: needsWa && wa ? wa : t3.sameService ? bookSame : bookBase,
+      };
+      const fallback3 = () => sendEmail({
         to: c.email!,
         subject: e.subject,
         html: renderEmailHtml({
@@ -258,6 +302,8 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
         fromName: b.name,
         unsubscribeUrl: unsubscribeUrl(token),
       });
+      // Sem WhatsApp cadastrado, os modelos "dúvida" e "saúde" não fazem sentido: usa o padrão.
+      const r = needsWa && !wa ? await fallback3() : await sendFollowupEmail(t3.key, vars3, { ...sendBase, dedupe: `retorno3:${f.appointment_id}` }, fallback3);
       await logMessage(db, { business_id: cfg.business_id, appointment_id: f.appointment_id, template: "retorno_final", dedupe: `retorno3:${f.appointment_id}`, to: c.email! }, r);
       if (r.ok) {
         await db.from("return_followups").update({ email3_at: new Date().toISOString() }).eq("id", f.id);
