@@ -26,17 +26,19 @@ export function DepositCard({
   informToken?: string | null;
 }) {
   const amount = formatMoney(deposit.amountCents);
+  const full = Boolean(deposit.full);
+  const what = full ? "o pagamento" : "o sinal";
   const keyLabel = PIX_KEY_TYPE_LABEL[deposit.keyType ?? ""] ?? "chave";
   return (
     <div className="rounded-3xl border-2 border-champagne/70 bg-white p-6 text-left shadow-soft" data-testid="deposit-card">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gold-dark">Sinal para confirmar o horário</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gold-dark">{full ? "Pagamento completo para confirmar o horário" : "Sinal para confirmar o horário"}</p>
           <p className="mt-1 font-display text-3xl text-ink" data-testid="deposit-amount">
             {amount}
           </p>
           <p className="text-[13px] text-muted">
-            {deposit.checkoutUrl ? "Pix ou cartão" : "Pagamento via Pix"} · o valor é descontado do total no dia do atendimento
+            {deposit.checkoutUrl ? "Pix ou cartão" : "Pagamento via Pix"} · {full ? "procedimento já pago: no dia é só aproveitar" : "o valor é descontado do total no dia do atendimento"}
           </p>
         </div>
         <span className="grid size-11 place-items-center rounded-full bg-cream text-gold">
@@ -46,7 +48,7 @@ export function DepositCard({
 
       {deposit.dueAt ? (
         <p className="mt-4 flex items-center gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
-          <Timer className="size-4 shrink-0" /> Envie o sinal até {formatDateTime(deposit.dueAt, tz)} para manter a reserva.
+          <Timer className="size-4 shrink-0" /> Envie {what} até {formatDateTime(deposit.dueAt, tz)} para manter a reserva.
         </p>
       ) : null}
 
@@ -54,7 +56,7 @@ export function DepositCard({
         <div className="mt-5" data-testid="deposit-checkout">
           <Button asChild size="lg" className="w-full">
             <a href={deposit.checkoutUrl} data-testid="pay-deposit-link">
-              <CreditCard /> Pagar sinal agora (Pix ou cartão)
+              <CreditCard /> {full ? "Pagar agora (Pix ou cartão)" : "Pagar sinal agora (Pix ou cartão)"}
             </a>
           </Button>
           <p className="mt-2 flex items-start justify-center gap-1.5 text-center text-[12.5px] text-muted">
@@ -62,7 +64,7 @@ export function DepositCard({
             automaticamente, sem precisar enviar comprovante.
           </p>
           <p className="mt-2 rounded-lg bg-cream px-3 py-2 text-center text-[12.5px] text-muted" data-testid="deposit-fee-note">
-            <b className="text-ink">Pix:</b> você paga exatamente o valor do sinal. <b className="text-ink">Cartão</b> (à vista ou
+            <b className="text-ink">Pix:</b> você paga exatamente o valor {full ? "do procedimento" : "do sinal"}. <b className="text-ink">Cartão</b> (à vista ou
             parcelado): a taxa da InfinitePay é acrescentada e fica por conta da cliente. O valor final aparece na tela de pagamento antes de
             você confirmar.
           </p>
@@ -71,7 +73,7 @@ export function DepositCard({
 
       <ManualPix collapsed={!!deposit.checkoutUrl}>
       <div className="mt-5 rounded-2xl bg-ivory p-4" data-testid="deposit-steps">
-        <p className="mb-2 text-sm font-semibold text-ink">Como pagar o sinal</p>
+        <p className="mb-2 text-sm font-semibold text-ink">{full ? "Como pagar" : "Como pagar o sinal"}</p>
         <ol className="list-decimal space-y-1.5 pl-5 text-[13.5px] leading-relaxed text-ink/80">
           <li>Abra o aplicativo do seu banco e entre na área <b>Pix</b>.</li>
           <li>
@@ -162,7 +164,7 @@ export function DepositCard({
       {whatsapp ? (
         <Button asChild variant="whatsapp" className="mt-5 w-full">
           <a
-            href={whatsappLink(whatsapp, `Olá! Segue o comprovante do sinal do meu agendamento ${reference} (${amount}). ✨`)}
+            href={whatsappLink(whatsapp, `Olá! Segue o comprovante do ${full ? "pagamento" : "sinal"} do meu agendamento ${reference} (${amount}). ✨`)}
             target="_blank"
             rel="noopener noreferrer"
           >

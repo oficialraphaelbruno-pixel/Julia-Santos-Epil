@@ -131,7 +131,7 @@ export async function getDepositCheckoutUrl(appointmentId: string): Promise<stri
     const db = createServiceClient();
     const { data: a } = await db
       .from("appointments")
-      .select("id, business_id, reference_code, service_name, starts_at, status, deposit_cents, deposit_status, client:clients(full_name, email, phone)")
+      .select("id, business_id, reference_code, service_name, starts_at, status, deposit_cents, deposit_full, deposit_status, client:clients(full_name, email, phone)")
       .eq("id", appointmentId)
       .maybeSingle();
     if (!a || a.deposit_status !== "aguardando" || !(a.status === "pending" || a.status === "confirmed") || a.deposit_cents < 100) return null;
@@ -160,7 +160,7 @@ export async function getDepositCheckoutUrl(appointmentId: string): Promise<stri
       handle,
       orderNsu,
       amountCents: a.deposit_cents,
-      description: `Sinal - ${a.service_name} (${a.reference_code})`,
+      description: `${a.deposit_full ? "Pagamento" : "Sinal"} - ${a.service_name} (${a.reference_code})`,
       redirectUrl: `${SITE_URL}/pagamento/retorno`,
       webhookUrl: `${SITE_URL}/api/infinitepay/webhook`,
       validUntil: a.starts_at,

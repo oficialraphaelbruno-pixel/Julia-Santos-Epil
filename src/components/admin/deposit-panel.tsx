@@ -26,6 +26,7 @@ export function DepositPanel({
   tz,
   overdue,
   informedAt = null,
+  full = false,
 }: {
   appointmentId: string;
   amountCents: number;
@@ -36,6 +37,8 @@ export function DepositPanel({
   tz: string;
   overdue: boolean;
   informedAt?: string | null;
+  /** A cliente escolheu pagar o valor completo. */
+  full?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -53,7 +56,7 @@ export function DepositPanel({
   return (
     <div data-testid="deposit-panel">
       <div className="flex items-center justify-between">
-        <p className="font-display text-lg">Sinal (Pix)</p>
+        <p className="font-display text-lg">{full ? "Pagamento completo (pelo site)" : "Sinal (Pix)"}</p>
         <span className={`text-sm font-medium ${LABEL[status][1]}`}>{LABEL[status][0]}</span>
       </div>
       <p className="mt-1 text-2xl font-display text-gold-deep">{formatMoney(amountCents)}</p>

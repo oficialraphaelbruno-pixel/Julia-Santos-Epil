@@ -17,6 +17,8 @@ export interface DepositInfo {
   instructions: string | null;
   /** Link da InfinitePay (Pix ou cartão, confirmação automática), quando ligado no painel. */
   checkoutUrl?: string | null;
+  /** true = a cliente escolheu pagar o valor completo (não só o sinal). */
+  full?: boolean;
 }
 
 export async function buildDepositInfo(opts: {
@@ -26,6 +28,7 @@ export async function buildDepositInfo(opts: {
   reference: string;
   settings: { pix_key: string | null; pix_key_type: string | null; pix_holder_name: string | null; pix_bank: string | null; pix_city: string | null; deposit_instructions: string | null };
   fallbackCity?: string | null;
+  full?: boolean;
 }): Promise<DepositInfo> {
   const s = opts.settings;
   let payload: string | null = null;
@@ -41,6 +44,7 @@ export async function buildDepositInfo(opts: {
     qrSvg = await QRCode.toString(payload, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#252525", light: "#ffffff" } });
   }
   return {
+    full: Boolean(opts.full),
     amountCents: opts.amountCents,
     status: opts.status,
     dueAt: opts.dueAt,

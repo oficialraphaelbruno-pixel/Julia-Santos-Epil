@@ -39,14 +39,14 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
   }
 
   const db = createServiceClient();
-  let info: { reference_code: string; service_name: string; starts_at: string; deposit_cents: number; slug: string } | null = null;
+  let info: { reference_code: string; service_name: string; starts_at: string; deposit_cents: number; deposit_full: boolean; slug: string } | null = null;
   if (orderNsu && /^[0-9a-f-]{36}$/i.test(orderNsu)) {
     const { data } = await db
       .from("payment_links")
-      .select("appointment:appointments(reference_code, service_name, starts_at, deposit_cents, business:businesses(slug))")
+      .select("appointment:appointments(reference_code, service_name, starts_at, deposit_cents, deposit_full, business:businesses(slug))")
       .eq("id", orderNsu)
       .maybeSingle();
-    const a = data?.appointment as unknown as { reference_code: string; service_name: string; starts_at: string; deposit_cents: number; business: { slug: string } } | null;
+    const a = data?.appointment as unknown as { reference_code: string; service_name: string; starts_at: string; deposit_cents: number; deposit_full: boolean; business: { slug: string } } | null;
     if (a) info = { ...a, slug: a.business.slug };
   }
   const business = await getPublicBusiness(info?.slug ?? DEFAULT_BUSINESS_SLUG);
@@ -59,7 +59,7 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
         {result.ok ? (
           <>
             <CheckCircle2 className="mx-auto size-14 text-emerald-600" />
-            <h1 className="mt-4 text-3xl text-ink" data-testid="payment-ok">Sinal recebido! 💛</h1>
+            <h1 className="mt-4 text-3xl text-ink" data-testid="payment-ok">{info?.deposit_full ? "Pagamento recebido! 💛" : "Sinal recebido! 💛"}</h1>
             <p className="mt-3 text-[15px] text-ink/80">Seu horário está confirmado. Não precisa enviar comprovante.</p>
           </>
         ) : (
@@ -83,7 +83,7 @@ export default async function PaymentReturnPage({ searchParams }: { searchParams
               <b>Data:</b> {formatDate(info.starts_at, tz)} às {formatTime(info.starts_at, tz)}
             </p>
             <p>
-              <b>Sinal:</b> {formatMoney(info.deposit_cents)}
+              <b>{info.deposit_full ? "Valor pago (completo):" : "Sinal:"}</b> {formatMoney(info.deposit_cents)}
             </p>
           </div>
         ) : null}

@@ -264,6 +264,7 @@ export default async function AppointmentPage({ params, searchParams }: { params
                   dueAt={a.deposit_due_at}
                   paidAt={a.deposit_paid_at}
                   informedAt={a.deposit_informed_at ?? null}
+                  full={Boolean(a.deposit_full)}
                   appointmentStatus={a.status}
                   tz={tz}
                   overdue={Boolean(a.deposit_due_at && Date.parse(a.deposit_due_at) < nowMs())}

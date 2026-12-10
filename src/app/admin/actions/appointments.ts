@@ -212,7 +212,7 @@ export async function confirmDepositAction(appointmentId: string, alsoConfirm: b
     if (!z.uuid().safeParse(appointmentId).success) return { ok: false, error: "Agendamento inválido." };
     const { data: a } = await ctx.supabase
       .from("appointments")
-      .select("id, client_id, status, deposit_cents, deposit_status")
+      .select("id, client_id, status, deposit_cents, deposit_full, deposit_status")
       .eq("id", appointmentId)
       .eq("business_id", ctx.business.id)
       .maybeSingle();
@@ -225,7 +225,7 @@ export async function confirmDepositAction(appointmentId: string, alsoConfirm: b
       kind: "pagamento",
       method: "pix",
       amount_cents: a.deposit_cents,
-      notes: "Sinal do agendamento",
+      notes: a.deposit_full ? "Pagamento completo do agendamento" : "Sinal do agendamento",
       created_by: ctx.userId,
     });
     if (payError) return { ok: false, error: friendlyDbError(payError.message) };

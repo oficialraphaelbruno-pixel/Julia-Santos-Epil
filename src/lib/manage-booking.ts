@@ -21,6 +21,7 @@ export interface ManagedBooking {
   canCancel: boolean;
   canReschedule: boolean;
   deposit_cents: number;
+  deposit_full: boolean;
   deposit_status: string;
   deposit_due_at: string | null;
   /** Minutos dos serviços extras (ofertas) somados ao serviço principal. */
@@ -36,7 +37,7 @@ export async function getBookingByToken(token: string): Promise<ManagedBooking |
   const { data } = await db
     .from("appointments")
     .select(
-      "id, business_id, reference_code, status, starts_at, ends_at, service_id, service_name, price_cents, duration_minutes, deposit_cents, deposit_status, deposit_due_at, extras, client:clients(full_name), professional:professionals(display_name), business:businesses(slug)",
+      "id, business_id, reference_code, status, starts_at, ends_at, service_id, service_name, price_cents, duration_minutes, deposit_cents, deposit_full, deposit_status, deposit_due_at, extras, client:clients(full_name), professional:professionals(display_name), business:businesses(slug)",
     )
     .eq("manage_token_hash", hashToken(token))
     .maybeSingle();
@@ -66,6 +67,7 @@ export async function getBookingByToken(token: string): Promise<ManagedBooking |
     business,
     settings,
     deposit_cents: data.deposit_cents,
+    deposit_full: Boolean(data.deposit_full),
     deposit_status: data.deposit_status,
     deposit_due_at: data.deposit_due_at,
     // Ofertas somam minutos; procedimentos adicionais ("servico") entram na lista de procedimentos.

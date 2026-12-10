@@ -54,11 +54,12 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
       pixCity: settings.pix_city ?? "",
       depositInstructions: settings.deposit_instructions ?? "",
       infinitepayEnabled: settings.deposit_provider === "infinitepay",
+      allowFullPayment: settings.allow_full_payment ?? false,
       infinitepayHandle: settings.infinitepay_handle ?? "",
     },
   });
   const fixedSlot = form.watch("fixedSlot");
-  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled" | "infinitepayEnabled") => (
+  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled" | "infinitepayEnabled" | "allowFullPayment") => (
     <Controller control={form.control} name={name} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!canEdit} />} />
   );
 
@@ -158,6 +159,14 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
         <Toggle title="Cobrar sinal via Pix no agendamento online" description="O horário fica reservado (pendente) até você confirmar o recebimento do sinal.">
           {sw("depositEnabled")}
         </Toggle>
+        <div data-testid="full-payment-toggle">
+          <Toggle
+            title="Permitir que a cliente pague o procedimento completo"
+            description="Na revisão do agendamento, a cliente escolhe entre pagar só o sinal ou o valor completo (Pix ou cartão). O horário é confirmado do mesmo jeito."
+          >
+            {sw("allowFullPayment")}
+          </Toggle>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Porcentagem do sinal (%)" htmlFor="bs-dp">
             <Input id="bs-dp" type="number" min={1} max={100} disabled={!canEdit} {...form.register("depositPercent")} />

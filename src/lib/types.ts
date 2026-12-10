@@ -43,6 +43,8 @@ export interface BookingSettings {
   fixed_slot_minutes: number | null;
   /** Com horário fixo: ocupa só o tempo real, arredondado (15/30 min). */
   occupy_round_minutes: number | null;
+  /** A cliente pode escolher pagar o valor completo no agendamento online. */
+  allow_full_payment: boolean;
   allow_client_cancel: boolean;
   cancel_min_hours: number;
   allow_client_reschedule: boolean;
@@ -162,6 +164,7 @@ export interface Appointment {
   deposit_due_at: string | null;
   deposit_paid_at: string | null;
   deposit_informed_at?: string | null;
+  deposit_full?: boolean;
   coupon_code: string | null;
   discount_cents: number;
   original_price_cents: number | null;

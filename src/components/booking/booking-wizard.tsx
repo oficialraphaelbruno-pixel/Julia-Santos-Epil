@@ -114,7 +114,11 @@ export function BookingWizard(props: Props) {
   // Desconto de indicação não acumula com cupom
   const referralDiscount = !coupon && refPreview ? refPreview.discountCents : 0;
   const finalPrice = (coupon ? coupon.finalCents : listPrice) + extrasPrice - referralDiscount;
-  const depositPreview = Math.round((finalPrice * settings.deposit_percent) / 100);
+  // Pagar o procedimento completo (quando liberado no painel) ou só o sinal.
+  const allowFull = Boolean(settings.allow_full_payment) && Boolean(settings.deposit_enabled);
+  const [payFull, setPayFull] = useState(false);
+  const signalPreview = Math.round((finalPrice * settings.deposit_percent) / 100);
+  const depositPreview = allowFull && payFull ? finalPrice : signalPreview;
 
   const form = useForm<ClientDetailsInput>({
     resolver: zodResolver(clientDetailsSchema),
@@ -204,6 +208,7 @@ export function BookingWizard(props: Props) {
         couponCode: coupon?.code,
         offerIds,
         referralCode: props.referral?.code ?? null,
+        payFull: allowFull && payFull,
       });
       if (res.ok && res.data) {
         setResult(res.data);
@@ -255,7 +260,9 @@ export function BookingWizard(props: Props) {
         <h1 className="mt-7 text-3xl text-ink sm:text-4xl">Agendamento realizado com sucesso! ✨</h1>
         <p className="mt-3 text-muted">
           {result.deposit
-            ? "Seu horário está reservado. Para confirmá-lo, faça o Pix do sinal abaixo."
+            ? result.deposit.full
+              ? "Seu horário está reservado. Para confirmá-lo, faça o pagamento abaixo."
+              : "Seu horário está reservado. Para confirmá-lo, faça o Pix do sinal abaixo."
             : result.status === "confirmed"
               ? "Seu horário está confirmado. Esperamos por você!"
               : "Seu pedido foi registrado e aguarda a confirmação do studio. Você será avisada pelo WhatsApp."}
@@ -759,20 +766,48 @@ export function BookingWizard(props: Props) {
             ) : null}
             {depositRequired && finalPrice > 0 ? (
               <div className="mt-5 rounded-2xl border border-champagne/60 bg-ivory p-4 text-[14px]" data-testid="deposit-notice">
+                {allowFull ? (
+                  <div className="mb-4 space-y-2" role="radiogroup" aria-label="Como você quer pagar?" data-testid="payment-choice">
+                    <p className="font-medium text-ink">Como você quer pagar?</p>
+                    {[
+                      { full: false, title: `Só o sinal (${settings.deposit_percent}%)`, value: signalPreview, note: `O restante (${formatMoney(finalPrice - signalPreview)}) é pago no atendimento.` },
+                      { full: true, title: "Valor completo", value: finalPrice, note: "Procedimento já pago: no dia é só aproveitar." },
+                    ].map((o) => (
+                      <label
+                        key={String(o.full)}
+                        className={cn(
+                          "flex cursor-pointer items-start gap-3 rounded-2xl border bg-white p-3 transition",
+                          payFull === o.full ? "border-gold ring-2 ring-champagne/50" : "border-line hover:border-champagne",
+                        )}
+                        data-testid={o.full ? "pay-full" : "pay-signal"}
+                      >
+                        <input type="radio" name="pagamento" className="mt-1 size-4 accent-[#b68d40]" checked={payFull === o.full} onChange={() => setPayFull(o.full)} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-3">
+                            <span className="font-medium text-ink">{o.title}</span>
+                            <span className="shrink-0 whitespace-nowrap font-display text-lg text-gold-dark">{formatMoney(o.value)}</span>
+                          </span>
+                          <span className="block text-[12.5px] text-muted">{o.note}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-medium text-ink">
-                    Sinal ({settings.deposit_percent}%) {settings.deposit_provider === "infinitepay" ? "via Pix ou cartão" : "via Pix"}
+                    {allowFull && payFull ? "Pagamento completo" : `Sinal (${settings.deposit_percent}%)`}{" "}
+                    {settings.deposit_provider === "infinitepay" ? "via Pix ou cartão" : "via Pix"}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap font-display text-xl text-gold-dark">
+                  <span className="shrink-0 whitespace-nowrap font-display text-xl text-gold-dark" data-testid="deposit-amount-preview">
                     {formatMoney(depositPreview)}
                   </span>
                 </div>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-ink/70">
                   {settings.deposit_provider === "infinitepay"
-                    ? "Após confirmar, você paga o sinal por Pix ou cartão e o horário é confirmado na hora."
-                    : "Após confirmar, você verá o Pix para pagamento."} O horário fica reservado por até {settings.deposit_deadline_hours}h aguardando o
-                  sinal. O restante ({formatMoney(finalPrice - depositPreview)}) é pago
-                  no atendimento.
+                    ? `Após confirmar, você paga ${allowFull && payFull ? "o valor" : "o sinal"} por Pix ou cartão e o horário é confirmado na hora.`
+                    : "Após confirmar, você verá o Pix para pagamento."}{" "}
+                  O horário fica reservado por até {settings.deposit_deadline_hours}h aguardando o pagamento.
+                  {allowFull && payFull ? "" : ` O restante (${formatMoney(finalPrice - depositPreview)}) é pago no atendimento.`}
                 </p>
               </div>
             ) : !settings.auto_confirm ? (

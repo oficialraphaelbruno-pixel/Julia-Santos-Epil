@@ -72,7 +72,7 @@ export async function lookupBookingsAction(slug: string, contact: string, fullNa
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { data: appts } = await db
     .from("appointments")
-    .select("id, reference_code, service_name, starts_at, ends_at, status, price_cents, discount_cents, coupon_code, deposit_status, deposit_cents, deposit_due_at")
+    .select("id, reference_code, service_name, starts_at, ends_at, status, price_cents, discount_cents, coupon_code, deposit_status, deposit_cents, deposit_full, deposit_due_at")
     .eq("client_id", client.id)
     .gte("starts_at", since)
     .order("starts_at")
@@ -92,6 +92,7 @@ export async function lookupBookingsAction(slug: string, contact: string, fullNa
             reference: a.reference_code,
             settings,
             fallbackCity: business.address_city,
+            full: Boolean(a.deposit_full),
           })
         : null;
     if (deposit) deposit.checkoutUrl = await getDepositCheckoutUrl(a.id);

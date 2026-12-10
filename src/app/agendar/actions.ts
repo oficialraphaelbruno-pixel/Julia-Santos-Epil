@@ -161,6 +161,8 @@ export async function createBookingAction(input: {
   couponCode?: string;
   offerIds?: string[];
   referralCode?: string | null;
+  /** A cliente escolheu pagar o valor completo (quando liberado no painel). */
+  payFull?: boolean;
 }): Promise<ActionResult<BookingCreated>> {
   const base = z
     .object({ slug: slugSchema, serviceId: uuid, startsAt: z.iso.datetime({ offset: true }) })
@@ -223,9 +225,16 @@ export async function createBookingAction(input: {
     return { ok: false, error: friendlyDbError(error.message), ...(code ? { fieldErrors: { _code: code } } : {}) };
   }
   const row = (data as { appointment_id: string; reference_code: string; status: "pending" | "confirmed" }[])[0];
+  // Pagamento completo: o valor cobrado passa a ser o total (mesmo fluxo do sinal).
+  if (input.payFull === true && settings?.allow_full_payment) {
+    const { data: a } = await db.from("appointments").select("price_cents, deposit_status").eq("id", row.appointment_id).single();
+    if (a && a.deposit_status === "aguardando" && a.price_cents > 0) {
+      await db.from("appointments").update({ deposit_cents: a.price_cents, deposit_full: true }).eq("id", row.appointment_id);
+    }
+  }
   const { data: saved } = await db
     .from("appointments")
-    .select("status, deposit_cents, deposit_status, deposit_due_at, client_id, referral_discount_cents")
+    .select("status, deposit_cents, deposit_full, deposit_status, deposit_due_at, client_id, referral_discount_cents")
     .eq("id", row.appointment_id)
     .single();
   let status = (saved?.status ?? row.status) as "pending" | "confirmed";
@@ -247,6 +256,7 @@ export async function createBookingAction(input: {
           reference: row.reference_code,
           settings,
           fallbackCity: business.address_city,
+          full: Boolean(saved.deposit_full),
         })
       : null;
   if (deposit) deposit.checkoutUrl = await getDepositCheckoutUrl(row.appointment_id);

@@ -35,6 +35,7 @@ export default async function ManageBookingPage({ params }: { params: Promise<{ 
           reference: b.reference_code,
           settings: b.settings,
           fallbackCity: b.business.address_city,
+          full: b.deposit_full,
         })
       : null;
   if (deposit) deposit.checkoutUrl = await getDepositCheckoutUrl(b.id);
@@ -68,11 +69,11 @@ export default async function ManageBookingPage({ params }: { params: Promise<{ 
           </dl>
           {b.status === "pending" ? (
             <p className="mt-5 rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
-              {deposit ? "Aguardando o pagamento do sinal para confirmar." : "Aguardando confirmação do studio."}
+              {deposit ? (b.deposit_full ? "Aguardando o pagamento para confirmar." : "Aguardando o pagamento do sinal para confirmar.") : "Aguardando confirmação do studio."}
             </p>
           ) : null}
           {b.deposit_status === "pago" ? (
-            <p className="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800">Sinal recebido. Obrigada! 💛</p>
+            <p className="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800">{b.deposit_full ? "Pagamento recebido. Obrigada! 💛" : "Sinal recebido. Obrigada! 💛"}</p>
           ) : null}
         </div>
 
