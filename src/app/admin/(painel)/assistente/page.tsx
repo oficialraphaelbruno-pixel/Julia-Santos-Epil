@@ -62,13 +62,13 @@ export default async function AssistantPage() {
       .maybeSingle(),
     ctx.supabase
       .from("faq_items")
-      .select("id, category, question, answer, sort_order, published")
+      .select("id, category, question, answer, sort_order, published, link_key")
       .eq("business_id", ctx.business.id)
       .order("sort_order")
       .order("created_at"),
     ctx.supabase
       .from("assistant_logs")
-      .select("id, question, created_at")
+      .select("id, question, created_at, suggestion")
       .eq("business_id", ctx.business.id)
       .eq("answered", false)
       .gte("created_at", since30)
@@ -158,6 +158,7 @@ export default async function AssistantPage() {
     id: l.id as number,
     question: l.question as string,
     when: formatDateTime(l.created_at as string, tz),
+    suggestion: (l.suggestion as UnansweredQuestion["suggestion"]) ?? null,
   }));
 
   return (
@@ -276,6 +277,7 @@ export default async function AssistantPage() {
           items={(items ?? []) as FaqItem[]}
           unanswered={unanswered}
           canEdit={canEdit}
+          aiAvailable={openaiConfigured()}
         />
       </div>
     </>

@@ -17,6 +17,7 @@ import { emailConfig, renderEmailHtml, sendEmail } from "@/lib/email";
 import { formatPhone } from "@/lib/phone";
 import { after } from "next/server";
 import { notifyAdmins } from "@/lib/admin-notify";
+import { suggestForLog } from "@/lib/faq-suggest";
 
 const inputSchema = z.object({
   slug: z.string().trim().min(1).max(60),
@@ -152,7 +153,16 @@ export async function askMelAction(input: z.input<typeof inputSchema>): Promise<
   const reply = parseMelReply(result?.content);
   if (!reply) return { ok: false, error: "Falha temporária.", reply: OOPS };
 
-  await db.from("assistant_logs").insert({ business_id: business.id, question: maskPersonal(message), answered: reply.answered });
+  const { data: logRow } = await db
+    .from("assistant_logs")
+    .insert({ business_id: business.id, question: maskPersonal(message), answered: reply.answered })
+    .select("id")
+    .single();
+  // Pergunta sem resposta: a IA já prepara a sugestão de FAQ para a dona publicar com um clique.
+  if (!reply.answered && logRow?.id) {
+    const logId = logRow.id as number;
+    after(() => suggestForLog(business.slug, logId).catch((e) => console.error("[faq-sugestao]", e instanceof Error ? e.message : e)));
+  }
   return { ok: true, reply };
 }
 

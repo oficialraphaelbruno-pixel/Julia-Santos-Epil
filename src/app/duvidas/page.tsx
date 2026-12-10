@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarHeart, ChevronDown, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, CalendarHeart, ChevronDown, Sparkles } from "lucide-react";
 import { BrandLogo } from "@/components/site/brand-logo";
 import { SiteFooter } from "@/components/site/site-footer";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
@@ -14,6 +14,7 @@ import { getPublicBusiness } from "@/lib/public-data";
 import { getFaqData, getPublicAssistant } from "@/lib/faq-data";
 import { autoAnswers, careByService, DISCOUNT_FACTS, FAQ_CATEGORIES, instagramHandle, type FaqCategory } from "@/lib/faq-content";
 import { whatsappLink } from "@/lib/whatsapp";
+import { FAQ_LINK_LABEL, faqLinkHref, isFaqLinkKey } from "@/lib/faq-links";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -21,14 +22,26 @@ export const metadata: Metadata = {
   description: "Cuidados antes e depois da epilação, pagamento, sinal e agendamento.",
 };
 
-function Item({ q, a, testId }: { q: string; a: string; testId?: string }) {
+function Item({ q, a, testId, link }: { q: string; a: string; testId?: string; link?: { href: string; label: string } | null }) {
   return (
     <details className="group rounded-2xl border border-line bg-white shadow-soft open:shadow-lift" data-testid={testId}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-medium text-ink [&::-webkit-details-marker]:hidden">
         <span>{q}</span>
         <ChevronDown className="size-4 shrink-0 text-gold transition group-open:rotate-180" aria-hidden />
       </summary>
-      <div className="whitespace-pre-line px-5 pb-5 text-[15px] leading-relaxed text-ink/80">{a}</div>
+      <div className="whitespace-pre-line px-5 pb-5 text-[15px] leading-relaxed text-ink/80">
+        {a}
+        {link ? (
+          <a
+            href={link.href}
+            {...(/^https?:/.test(link.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+            className="mt-3 flex w-fit items-center gap-1.5 rounded-full border border-champagne/70 px-4 py-2 text-[13px] font-medium text-gold-dark hover:bg-cream"
+            data-testid="faq-item-link"
+          >
+            <BookOpen className="size-4" /> {link.label} →
+          </a>
+        ) : null}
+      </div>
     </details>
   );
 }
@@ -96,9 +109,18 @@ export default async function FaqPage() {
             <section key={s.key} id={s.key} className="scroll-mt-6" data-testid={`faq-${s.key as FaqCategory}`}>
               <h2 className="font-display text-2xl text-ink sm:text-3xl">{s.label}</h2>
               <div className="mt-5 space-y-3">
-                {s.custom.map((f) => (
-                  <Item key={f.id} q={f.question} a={f.answer} testId="faq-item" />
-                ))}
+                {s.custom.map((f) => {
+                  const href = isFaqLinkKey(f.link_key) ? faqLinkHref(f.link_key, { slug: business.slug, instagramUrl: business.instagram_url, whatsappHref: wa }) : null;
+                  return (
+                    <Item
+                      key={f.id}
+                      q={f.question}
+                      a={f.answer}
+                      testId="faq-item"
+                      link={href && isFaqLinkKey(f.link_key) ? { href, label: FAQ_LINK_LABEL[f.link_key] } : null}
+                    />
+                  );
+                })}
                 {s.auto.map((a) => (
                   <Item key={a.id} q={a.question} a={a.answer} testId={a.id} />
                 ))}

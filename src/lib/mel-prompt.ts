@@ -5,6 +5,8 @@
  * para o WhatsApp quando não souber.
  */
 
+import { FAQ_LINK_HINT, FAQ_LINK_KEYS, isFaqLinkKey, type FaqLinkKey } from "@/lib/faq-links";
+
 export const MEL_ACTIONS = ["agendar", "horarios", "contato", "whatsapp", "instagram", "novidades", "consultar", "indicar"] as const;
 export type MelAction = (typeof MEL_ACTIONS)[number];
 
@@ -12,6 +14,8 @@ export interface MelReply {
   answer: string;
   answered: boolean;
   actions: MelAction[];
+  /** Link de apoio (página real do site) para a cliente ler mais. */
+  link?: FaqLinkKey | null;
 }
 
 export interface ChatTurn {
@@ -78,9 +82,13 @@ ${input.personality?.trim() ? `- Orientações da dona sobre o seu jeito: ${inpu
 - "consultar": quando a cliente já tem agendamento e quer consultar, remarcar ou cancelar.${input.referralEnabled ? `\n- "indicar": quando falar em indicar amigas ou no programa de indicação (o botão gera o link pessoal dela).` : ""}
 Sugira no máximo 2 botões, só quando fizer sentido. Não escreva links nem números de telefone na resposta: os botões fazem isso.
 
+## Link de apoio (campo "link")
+Quando ajudar a cliente a ler mais sobre o assunto, indique UM link de apoio desta lista (ou null). Se a resposta vier de uma pergunta frequente marcada com "(link: ...)", use esse link.
+${FAQ_LINK_KEYS.filter((k) => k !== "whatsapp" && k !== "instagram" && k !== "agendar" && k !== "consultar").map((k) => `- "${k}": ${FAQ_LINK_HINT[k]}`).join("\n")}
+
 ## Formato da resposta
 Responda APENAS com um JSON válido, sem texto fora dele:
-{"resposta": "texto para a cliente", "respondeu": true, "acoes": ["agendar"]}
+{"resposta": "texto para a cliente", "respondeu": true, "acoes": ["agendar"], "link": null}
 
 ## DADOS DO STUDIO
 ${input.knowledge}`;
@@ -102,7 +110,8 @@ export function parseMelReply(raw: string | null | undefined): MelReply | null {
       const actionsRaw = Array.isArray(obj.acoes) ? obj.acoes : Array.isArray(obj.actions) ? obj.actions : [];
       const actions = [...new Set(actionsRaw.filter((a): a is MelAction => typeof a === "string" && (MEL_ACTIONS as readonly string[]).includes(a)))].slice(0, 2);
       const answered = obj.respondeu === false || obj.answered === false ? false : true;
-      return { answer: answer.slice(0, 1500), answered, actions };
+      const link = isFaqLinkKey(obj.link) ? obj.link : null;
+      return { answer: answer.slice(0, 1500), answered, actions, link };
     } catch {
       /* cai para texto solto */
     }

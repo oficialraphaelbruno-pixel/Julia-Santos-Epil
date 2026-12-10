@@ -88,8 +88,8 @@ describe("Conhecimento e instruções da assistente", () => {
     expect(p).toContain("DADOS");
   });
   it("lê JSON, bloco de código e texto solto; filtra ações desconhecidas", () => {
-    expect(parseMelReply('{"resposta":"Oi!","respondeu":true,"acoes":["agendar","hackear"]}')).toEqual({ answer: "Oi!", answered: true, actions: ["agendar"] });
-    expect(parseMelReply('```json\n{"resposta":"Não sei","respondeu":false,"acoes":["whatsapp"]}\n```')).toEqual({ answer: "Não sei", answered: false, actions: ["whatsapp"] });
+    expect(parseMelReply('{"resposta":"Oi!","respondeu":true,"acoes":["agendar","hackear"]}')).toEqual({ answer: "Oi!", answered: true, actions: ["agendar"], link: null });
+    expect(parseMelReply('```json\n{"resposta":"Não sei","respondeu":false,"acoes":["whatsapp"]}\n```')).toEqual({ answer: "Não sei", answered: false, actions: ["whatsapp"], link: null });
     expect(parseMelReply("Só texto")?.answer).toBe("Só texto");
     expect(parseMelReply("")).toBeNull();
   });

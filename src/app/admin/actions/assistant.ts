@@ -5,6 +5,9 @@ import { revalidatePath } from "next/cache";
 import { assertAdmin } from "@/lib/auth";
 import { friendlyDbError } from "@/lib/constants";
 import { zodFieldErrors, type ActionResult } from "@/lib/action";
+import { FAQ_LINK_KEYS } from "@/lib/faq-links";
+import { parseSuggestion, suggestForLog } from "@/lib/faq-suggest";
+import { openAIConfigured } from "@/lib/openai-text";
 
 function refresh() {
   revalidatePath("/admin/assistente");
@@ -61,6 +64,7 @@ const faqSchema = z.object({
   question: z.string().trim().min(3, "Escreva a pergunta").max(200, "Até 200 caracteres"),
   answer: z.string().trim().min(1, "Escreva a resposta").max(3000, "Até 3.000 caracteres"),
   published: z.boolean(),
+  linkKey: z.enum(FAQ_LINK_KEYS).nullable().optional(),
 });
 export type FaqInput = z.input<typeof faqSchema>;
 
@@ -73,7 +77,7 @@ export async function saveFaqItemAction(input: FaqInput): Promise<ActionResult> 
     if (v.id) {
       const { error } = await ctx.supabase
         .from("faq_items")
-        .update({ category: v.category, question: v.question, answer: v.answer, published: v.published })
+        .update({ category: v.category, question: v.question, answer: v.answer, published: v.published, link_key: v.linkKey ?? null })
         .eq("id", v.id)
         .eq("business_id", ctx.business.id);
       if (error) return { ok: false, error: friendlyDbError(error.message) };
@@ -91,6 +95,7 @@ export async function saveFaqItemAction(input: FaqInput): Promise<ActionResult> 
         question: v.question,
         answer: v.answer,
         published: v.published,
+        link_key: v.linkKey ?? null,
         sort_order: (last?.sort_order ?? 0) + 10,
       });
       if (error) return { ok: false, error: friendlyDbError(error.message) };
@@ -213,4 +218,102 @@ export async function saveAssistantCreditAction(input: AssistantCreditInput): Pr
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Erro ao salvar." };
   }
+}
+
+const norm = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/**
+ * IA sugere a resposta de FAQ para as perguntas sem resposta (as que ainda não têm sugestão,
+ * ou as escolhidas para gerar de novo). Até 8 por vez.
+ */
+export async function generateFaqSuggestionsAction(ids?: number[]): Promise<ActionResult<{ done: number; left: number }>> {
+  try {
+    const ctx = await assertAdmin({ owner: true, area: "assistente" });
+    if (!openAIConfigured()) return { ok: false, error: "A chave da OpenAI não está configurada." };
+    let q = ctx.supabase.from("assistant_logs").select("id").eq("business_id", ctx.business.id).eq("answered", false).order("created_at", { ascending: false });
+    if (ids?.length) q = q.in("id", ids.filter((n) => Number.isInteger(n) && n > 0).slice(0, 20));
+    else q = q.is("suggestion", null).gte("created_at", new Date(Date.now() - 30 * 86400000).toISOString());
+    const { data: rows, error } = await q.limit(30);
+    if (error) return { ok: false, error: friendlyDbError(error.message) };
+    const batch = (rows ?? []).slice(0, 8);
+    let done = 0;
+    for (const r of batch) {
+      if (await suggestForLog(ctx.business.slug, r.id as number)) done++;
+    }
+    revalidatePath("/admin/assistente");
+    const left = (rows?.length ?? 0) - batch.length;
+    if (!done && batch.length) return { ok: false, error: "A IA não conseguiu sugerir agora (limite diário ou falha temporária). Tente de novo mais tarde." };
+    return { ok: true, message: done ? `${done} sugest${done === 1 ? "ão pronta" : "ões prontas"} ✨` : "Nada para sugerir.", data: { done, left } };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro ao gerar." };
+  }
+}
+
+/** Publica no FAQ a sugestão da IA (status "pronta") e tira da lista as perguntas iguais. */
+export async function publishFaqSuggestionAction(logId: number): Promise<ActionResult> {
+  try {
+    const ctx = await assertAdmin({ owner: true, area: "assistente" });
+    const r = await publishOne(ctx, logId);
+    if (!r.ok) return r;
+    refresh();
+    return { ok: true, message: "Publicada no FAQ. A Mel já passa a responder 💛" };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro ao publicar." };
+  }
+}
+
+/** Publica de uma vez todas as sugestões prontas. */
+export async function publishAllFaqSuggestionsAction(): Promise<ActionResult> {
+  try {
+    const ctx = await assertAdmin({ owner: true, area: "assistente" });
+    const { data: rows } = await ctx.supabase
+      .from("assistant_logs")
+      .select("id, suggestion")
+      .eq("business_id", ctx.business.id)
+      .eq("answered", false)
+      .not("suggestion", "is", null)
+      .order("created_at");
+    let n = 0;
+    for (const row of rows ?? []) {
+      if (parseSuggestionRow(row.suggestion)?.status !== "pronta") continue;
+      if ((await publishOne(ctx, row.id as number)).ok) n++;
+    }
+    refresh();
+    return n ? { ok: true, message: `${n} pergunta${n === 1 ? " publicada" : "s publicadas"} no FAQ 💛` } : { ok: false, error: "Nenhuma sugestão pronta para publicar." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro ao publicar." };
+  }
+}
+
+function parseSuggestionRow(v: unknown) {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  // grava em inglês; parseSuggestion lê o formato da IA (português)
+  return parseSuggestion({ status: o.status, categoria: o.category, pergunta: o.question, resposta: o.answer, link: o.link, falta: o.missing });
+}
+
+async function publishOne(ctx: Awaited<ReturnType<typeof assertAdmin>>, logId: number): Promise<ActionResult> {
+  if (!Number.isInteger(logId) || logId <= 0) return { ok: false, error: "Pergunta inválida." };
+  const { data: log } = await ctx.supabase
+    .from("assistant_logs")
+    .select("id, question, suggestion")
+    .eq("id", logId)
+    .eq("business_id", ctx.business.id)
+    .maybeSingle();
+  if (!log) return { ok: false, error: "Pergunta não encontrada." };
+  const s = parseSuggestionRow(log.suggestion);
+  if (!s || s.status !== "pronta") return { ok: false, error: "Esta sugestão precisa de uma informação sua: use “Editar e publicar”." };
+  const saved = await saveFaqItemAction({ category: s.category, question: s.question, answer: s.answer, published: true, linkKey: s.link });
+  if (!saved.ok) return saved;
+  // tira da lista esta pergunta e as que foram feitas do mesmo jeito
+  const { data: pending } = await ctx.supabase.from("assistant_logs").select("id, question").eq("business_id", ctx.business.id).eq("answered", false);
+  const same = (pending ?? []).filter((p) => p.id === log.id || norm(p.question as string) === norm(log.question as string)).map((p) => p.id as number);
+  if (same.length) await ctx.supabase.from("assistant_logs").delete().eq("business_id", ctx.business.id).in("id", same);
+  return { ok: true };
 }

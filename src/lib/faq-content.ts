@@ -28,6 +28,8 @@ export interface FaqItem {
   answer: string;
   sort_order: number;
   published: boolean;
+  /** Link de apoio (página real do site), ver faq-links.ts. */
+  link_key?: string | null;
 }
 
 export interface FaqService {
@@ -227,7 +229,7 @@ export function assistantKnowledge(input: {
   const published = faq.filter((f) => f.published);
   if (published.length) {
     lines.push("\n# Perguntas frequentes (respostas do studio)");
-    for (const f of published) lines.push(`P: ${f.question.trim()}\nR: ${f.answer.trim()}`);
+    for (const f of published) lines.push(`P: ${f.question.trim()}\nR: ${f.answer.trim()}${f.link_key ? ` (link: ${f.link_key})` : ""}`);
   }
   lines.push(`\n# Descontos e cupons\n${DISCOUNT_FACTS.join("\n")}\nNunca informe nem invente códigos de cupom: você não sabe quais estão ativos. Se a pessoa pedir desconto, explique com carinho como funciona e ofereça o botão "novidades" para receber os cupons por e-mail.`);
   if (input.referral) {

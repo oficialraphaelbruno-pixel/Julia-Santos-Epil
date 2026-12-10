@@ -26,7 +26,7 @@ export const getFaqData = cache(async (businessId: string) => {
   const [faq, services, settings, assistant, referral] = await Promise.all([
     db
       .from("faq_items")
-      .select("id, category, question, answer, sort_order, published")
+      .select("id, category, question, answer, sort_order, published, link_key")
       .eq("business_id", businessId)
       .eq("published", true)
       .order("sort_order")

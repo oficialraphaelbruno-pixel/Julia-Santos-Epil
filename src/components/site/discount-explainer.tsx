@@ -24,7 +24,7 @@ export function DiscountExplainer({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className="mt-8 rounded-3xl border-2 border-champagne/60 bg-white p-5 shadow-soft sm:p-6" data-testid="faq-desconto">
+    <section id="descontos" className="mt-8 scroll-mt-6 rounded-3xl border-2 border-champagne/60 bg-white p-5 shadow-soft sm:p-6" data-testid="faq-desconto">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

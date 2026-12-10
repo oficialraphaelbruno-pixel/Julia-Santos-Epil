@@ -2,19 +2,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { CalendarClock, CalendarHeart, CalendarSearch, Check, Gift, Loader2, PhoneCall, SendHorizontal, X } from "lucide-react";
+import { CalendarClock, CalendarHeart, BookOpen, CalendarSearch, Check, Gift, Loader2, PhoneCall, SendHorizontal, X } from "lucide-react";
 import { askMelAction, melAvailabilityAction, melContactAction, type MelAvailability } from "@/app/mel/actions";
 import { NewsletterForm } from "@/components/site/newsletter-form";
 import { ReferralLinkBox } from "@/components/site/referral-link-box";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { cleanVisitorName, type MelAction } from "@/lib/mel-prompt";
 import { cn } from "@/lib/utils";
+import { FAQ_LINK_LABEL, faqLinkHref, type FaqLinkKey } from "@/lib/faq-links";
 
 type Kind = "askName" | "menu" | "services" | "bookingServices" | "slots" | "contact" | "referral" | "welcomeBack" | "farewell";
 interface Msg {
   role: "user" | "assistant";
   content: string;
   actions?: MelAction[];
+  /** Link de apoio (página do site) sugerido pela Mel. */
+  link?: FaqLinkKey | null;
   /** Mensagem montada no próprio site (não vai para a OpenAI). */
   local?: boolean;
   kind?: Kind;
@@ -206,7 +209,7 @@ export function MelWidget({
     start(async () => {
       try {
         const r = await askMelAction({ slug, message: content, history, visitorName, newsletterOffered, subscribed });
-        if (r.ok) push({ role: "assistant", content: r.reply.answer, actions: r.reply.actions });
+        if (r.ok) push({ role: "assistant", content: r.reply.answer, actions: r.reply.actions, link: r.reply.link ?? null });
         else if (r.reply) push({ role: "assistant", content: r.reply.answer, actions: r.reply.actions });
         else setError(r.error);
       } catch {
@@ -475,6 +478,24 @@ export function MelWidget({
                     {m.kind === "referral" && referral ? (
                       <ReferralLinkBox slug={slug} visitorName={visitorName} whatsappHref={whatsappHref} bookingHref={bookingHref} friendLabel={referral.friendLabel} />
                     ) : null}
+
+                    {m.role === "assistant" && m.link
+                      ? (() => {
+                          const href = faqLinkHref(m.link, { slug, instagramUrl: instagramHref, whatsappHref });
+                          if (!href) return null;
+                          const external = /^https?:/.test(href);
+                          return (
+                            <a
+                              href={href}
+                              {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                              className="inline-flex items-center gap-2 self-start rounded-full border border-champagne/70 bg-white px-4 py-2 text-[13px] font-medium text-gold-dark hover:bg-cream"
+                              data-testid="mel-link"
+                            >
+                              <BookOpen className="size-4" /> {FAQ_LINK_LABEL[m.link]}
+                            </a>
+                          );
+                        })()
+                      : null}
 
                     {m.role === "assistant" && m.actions?.length ? (
                       <div className="flex flex-col gap-2">
