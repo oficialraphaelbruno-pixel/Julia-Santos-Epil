@@ -27,6 +27,7 @@ import {
   Sparkles,
   Users,
   X,
+  Bot,
 } from "lucide-react";
 import { BrandLogo } from "@/components/site/brand-logo";
 import { logoutAction } from "@/app/admin/auth-actions";
@@ -65,6 +66,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/links", label: "Links para enviar", short: "Links", icon: Link2 },
   { href: "/admin/integracoes", label: "Integrações", short: "Integrações", icon: Plug },
   { href: "/admin/configuracoes", label: "Configurações", short: "Config.", icon: Settings },
+  { href: "/admin/mel-analista", label: "Mel Analista", short: "Mel Analista", icon: Bot, platformOnly: true },
   { href: "/admin/usuarios", label: "Usuários e permissões", short: "Usuários", icon: ShieldCheck, platformOnly: true },
 ];
 
