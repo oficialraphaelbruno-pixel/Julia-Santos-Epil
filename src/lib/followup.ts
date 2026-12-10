@@ -1,26 +1,107 @@
 import "server-only";
+import { createHmac } from "node:crypto";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { emailConfig, renderEmailHtml, sendEmail } from "@/lib/email";
 import { addDaysKey, localToUtcIso, todayKey } from "@/lib/format";
 import { formatPhone, isAnonymizedPhone } from "@/lib/phone";
 import { SITE_URL } from "@/lib/env";
+import { derivedSecret } from "@/lib/crypto";
+import { hashToken } from "@/lib/tokens";
+import { whatsappLink } from "@/lib/whatsapp";
+import { discountText } from "@/lib/coupon-code";
+import { parseReturnAnswers, thirdEmail, type ReturnQuizAnswers } from "@/lib/return-quiz";
 
 /**
- * Lembrete de retorno (follow-up automático): N dias depois do último atendimento concluído,
- * convida a cliente para agendar de novo. Só para quem autorizou receber novidades, tem e-mail,
- * não está bloqueada e não tem outro atendimento depois daquele. Uma vez por atendimento.
+ * Sequência de retorno (follow-up automático), uma por atendimento concluído:
+ *  1. N dias depois do atendimento: convite para agendar de novo.
+ *  2. X dias depois do e-mail 1, se não agendou: quiz de retorno (se a sequência com quiz estiver ligada).
+ *  3. Y horas depois do e-mail 2, se não agendou: mensagem escolhida pelas respostas do quiz.
+ * Só para quem autorizou receber novidades, tem e-mail, não está bloqueada e não tem
+ * outro atendimento (não cancelado) depois daquele. Para quando ela agenda ou sai da lista.
  */
-export async function sendReturnReminders(): Promise<number> {
-  if (!emailConfig().configured) return 0;
+
+type Biz = { name: string; slug: string; timezone: string; logo_url: string | null; email: string | null; whatsapp_phone: string | null };
+type ClientRow = { full_name: string; email: string | null; phone: string; marketing_consent: boolean; blocked_at: string | null };
+
+/** Token do link do quiz/descadastro: derivado do id (não precisa ser guardado). */
+export function followupToken(id: string) {
+  const secret = derivedSecret("return-followup", process.env.FOLLOWUP_TOKEN_SECRET);
+  if (!secret) throw new Error("Segredo indisponível (configure SUPABASE_SECRET_KEY).");
+  return createHmac("sha256", secret).update(id).digest("base64url");
+}
+
+export const quizUrl = (token: string) => `${SITE_URL}/retorno/${token}`;
+export const unsubscribeUrl = (token: string) => `${SITE_URL}/retorno/${token}/sair`;
+
+function footer(b: Biz) {
+  return `Você recebe este e-mail porque autorizou receber novidades do ${b.name}.${b.whatsapp_phone ? ` WhatsApp ${formatPhone(b.whatsapp_phone)}` : ""}`;
+}
+
+async function stopReason(db: ReturnType<typeof createServiceClient>, a: { client_id: string; starts_at: string }, c: ClientRow | null) {
+  if (!c?.email || isAnonymizedPhone(c.phone)) return "sem_autorizacao" as const;
+  if (c.blocked_at) return "bloqueada" as const;
+  if (!c.marketing_consent) return "sem_autorizacao" as const;
+  const { count } = await db
+    .from("appointments")
+    .select("id", { count: "exact", head: true })
+    .eq("client_id", a.client_id)
+    .gt("starts_at", a.starts_at)
+    .neq("status", "cancelled");
+  return count ? ("agendou" as const) : null;
+}
+
+async function logMessage(
+  db: ReturnType<typeof createServiceClient>,
+  row: { business_id: string; appointment_id: string; template: string; dedupe: string; to: string },
+  r: Awaited<ReturnType<typeof sendEmail>>,
+) {
+  await db.from("message_logs").insert({
+    business_id: row.business_id,
+    appointment_id: row.appointment_id,
+    channel: "email",
+    template: row.template,
+    dedupe_key: r.ok ? row.dedupe : null,
+    recipient: row.to,
+    status: r.ok ? "sent" : r.skipped ? "skipped" : "failed",
+    provider_message_id: r.ok ? r.id : null,
+    error: r.ok ? null : (r.error?.slice(0, 500) ?? null),
+  });
+}
+
+/** Conteúdo do e-mail 1 (texto aprovado). Exportado para a prévia e os testes. */
+export function firstEmailContent(first: string, service: string, days: number, b: Pick<Biz, "name">) {
+  return {
+    subject: `Que tal agendar seu próximo horário, ${first}? 💛`,
+    title: "Que tal agendar seu próximo horário?",
+    message: `Olá, ${first}! Já faz ${days} dias desde o seu último atendimento aqui no ${b.name}. Foi um prazer te receber! 💛\n\nQuando quiser voltar, é só escolher o melhor dia e horário pelo site: é rápido, não precisa criar conta e a confirmação chega por e-mail.`,
+  };
+}
+
+export function secondEmailContent(first: string, service: string) {
+  return {
+    subject: `${first}, 1 minutinho? Como está a sua pele 💛`,
+    title: "Como você está desde o último atendimento?",
+    message: `Oi, ${first}! Preparamos um quiz rapidinho, com 4 perguntas, para entender como está a sua pele desde o seu último atendimento (${service}).\n\nNo final, você já vê a melhor forma de garantir o seu próximo horário.`,
+  };
+}
+
+export async function sendReturnReminders(): Promise<{ email1: number; email2: number; email3: number }> {
+  const out = { email1: 0, email2: 0, email3: 0 };
+  if (!emailConfig().configured) return out;
   const db = createServiceClient();
   const { data: configs } = await db
     .from("assistant_settings")
-    .select("business_id, followup_return_days, business:businesses(name, slug, timezone, logo_url, email, whatsapp_phone)")
+    .select(
+      "business_id, followup_return_days, followup_quiz_enabled, followup_second_days, followup_third_hours, business:businesses(name, slug, timezone, logo_url, email, whatsapp_phone)",
+    )
     .not("followup_return_days", "is", null);
-  let sent = 0;
+
   for (const cfg of configs ?? []) {
     const days = cfg.followup_return_days as number;
-    const b = cfg.business as unknown as { name: string; slug: string; timezone: string; logo_url: string | null; email: string | null; whatsapp_phone: string | null };
+    const b = cfg.business as unknown as Biz;
+    const bookBase = `${SITE_URL}/agendar/${b.slug}`;
+
+    // ---------- e-mail 1 ----------
     const target = addDaysKey(todayKey(b.timezone), -days);
     const { data: appts } = await db
       .from("appointments")
@@ -29,61 +110,160 @@ export async function sendReturnReminders(): Promise<number> {
       .eq("status", "completed")
       .gte("starts_at", localToUtcIso(target, "00:00", b.timezone))
       .lt("starts_at", localToUtcIso(addDaysKey(target, 1), "00:00", b.timezone));
-    for (const a of (appts ?? []) as unknown as {
-      id: string;
-      client_id: string;
-      starts_at: string;
-      service_name: string;
-      client: { full_name: string; email: string | null; phone: string; marketing_consent: boolean; blocked_at: string | null } | null;
-    }[]) {
+    for (const a of (appts ?? []) as unknown as { id: string; client_id: string; starts_at: string; service_name: string; client: ClientRow | null }[]) {
       const c = a.client;
-      if (!c?.email || !c.marketing_consent || c.blocked_at || isAnonymizedPhone(c.phone)) continue;
-      const { count: later } = await db
-        .from("appointments")
-        .select("id", { count: "exact", head: true })
-        .eq("client_id", a.client_id)
-        .gt("starts_at", a.starts_at)
-        .neq("status", "cancelled");
-      if (later) continue;
-      const dedupe = `retorno:${a.id}`;
-      const { count: already } = await db.from("message_logs").select("id", { count: "exact", head: true }).eq("dedupe_key", dedupe).eq("status", "sent");
-      if (already) continue;
+      if (await stopReason(db, a, c)) continue;
+      const { count: started } = await db.from("return_followups").select("id", { count: "exact", head: true }).eq("appointment_id", a.id);
+      if (started) continue;
+      const { count: legacy } = await db.from("message_logs").select("id", { count: "exact", head: true }).eq("dedupe_key", `retorno:${a.id}`).eq("status", "sent");
+      if (legacy) continue;
 
-      const first = c.full_name.split(" ")[0];
+      const id = crypto.randomUUID();
+      const token = followupToken(id);
+      const first = c!.full_name.split(" ")[0];
       const service = a.service_name.split(" + ")[0];
-      const bookUrl = `${SITE_URL}/agendar/${b.slug}`;
-      const message = `Olá, ${first}! Já faz ${days} dias desde o seu último atendimento (${service}) aqui no ${b.name}.\n\nQuando quiser, é só escolher o melhor dia e horário pelo site. Vai ser um prazer te receber de novo 💛`;
-      const footerContact = b.whatsapp_phone ? ` ou fale com a gente no WhatsApp ${formatPhone(b.whatsapp_phone)}` : "";
+      const e = firstEmailContent(first, service, days, b);
       const r = await sendEmail({
-        to: c.email,
-        subject: `Que tal agendar seu próximo horário, ${first}? — ${b.name}`,
+        to: c!.email!,
+        subject: e.subject,
         html: renderEmailHtml({
           businessName: b.name,
           logoUrl: b.logo_url,
-          title: "Que tal agendar seu próximo horário?",
-          message,
+          title: e.title,
+          message: e.message,
           details: [["Último atendimento", service]],
           ctaLabel: "Agendar meu horário",
-          ctaUrl: bookUrl,
-          footer: `Não quer mais receber estes lembretes? Responda este e-mail${footerContact}.`,
+          ctaUrl: bookBase,
+          footer: footer(b),
+          unsubscribeUrl: unsubscribeUrl(token),
         }),
-        text: `${message}\n\nAgendar: ${bookUrl}\n\nNão quer mais receber estes lembretes? Responda este e-mail${footerContact}.`,
+        text: `${e.message}\n\nAgendar: ${bookBase}\n\n${footer(b)}\nNão quer mais receber? ${unsubscribeUrl(token)}`,
         replyTo: b.email,
         fromName: b.name,
+        unsubscribeUrl: unsubscribeUrl(token),
       });
-      await db.from("message_logs").insert({
-        business_id: cfg.business_id,
-        appointment_id: a.id,
-        channel: "email",
-        template: "retorno",
-        dedupe_key: r.ok ? dedupe : null,
-        recipient: c.email,
-        status: r.ok ? "sent" : r.skipped ? "skipped" : "failed",
-        provider_message_id: r.ok ? r.id : null,
-        error: r.ok ? null : (r.error?.slice(0, 500) ?? null),
+      await logMessage(db, { business_id: cfg.business_id, appointment_id: a.id, template: "retorno", dedupe: `retorno:${a.id}`, to: c!.email! }, r);
+      if (r.ok) {
+        await db.from("return_followups").insert({
+          id,
+          business_id: cfg.business_id,
+          appointment_id: a.id,
+          client_id: a.client_id,
+          token_hash: hashToken(token),
+          email1_at: new Date().toISOString(),
+        });
+        out.email1++;
+      }
+    }
+
+    if (!cfg.followup_quiz_enabled) continue;
+
+    // ---------- e-mails 2 e 3 ----------
+    const secondBefore = new Date(Date.now() - (cfg.followup_second_days as number) * 86400000 + 3600000).toISOString();
+    const thirdBefore = new Date(Date.now() - (cfg.followup_third_hours as number) * 3600000 + 3600000).toISOString();
+    const { data: open } = await db
+      .from("return_followups")
+      .select(
+        "id, appointment_id, client_id, email1_at, email2_at, email3_at, quiz, appointment:appointments(starts_at, service_id, service_name), client:clients(full_name, email, phone, marketing_consent, blocked_at)",
+      )
+      .eq("business_id", cfg.business_id)
+      .is("stopped_reason", null)
+      .is("email3_at", null)
+      .not("email1_at", "is", null)
+      .limit(200);
+
+    let referralLabel: string | null = null;
+    const { data: ref } = await db.from("referral_programs").select("enabled, reward_type, reward_value").eq("business_id", cfg.business_id).maybeSingle();
+    if (ref?.enabled) referralLabel = discountText(ref.reward_type as string, ref.reward_value as number);
+
+    for (const f of (open ?? []) as unknown as {
+      id: string;
+      appointment_id: string;
+      client_id: string;
+      email1_at: string;
+      email2_at: string | null;
+      quiz: unknown;
+      appointment: { starts_at: string; service_id: string | null; service_name: string } | null;
+      client: ClientRow | null;
+    }[]) {
+      const due2 = !f.email2_at && f.email1_at <= secondBefore;
+      const due3 = !!f.email2_at && f.email2_at <= thirdBefore;
+      if (!due2 && !due3) continue;
+      if (!f.appointment) continue;
+      const reason = await stopReason(db, { client_id: f.client_id, starts_at: f.appointment.starts_at }, f.client);
+      if (reason) {
+        await db.from("return_followups").update({ stopped_reason: reason }).eq("id", f.id);
+        continue;
+      }
+      const c = f.client!;
+      const token = followupToken(f.id);
+      const first = c.full_name.split(" ")[0];
+      const service = f.appointment.service_name.split(" + ")[0];
+      const bookSame = f.appointment.service_id ? `${bookBase}?servico=${f.appointment.service_id}` : bookBase;
+
+      if (due2) {
+        const e = secondEmailContent(first, service);
+        const r = await sendEmail({
+          to: c.email!,
+          subject: e.subject,
+          html: renderEmailHtml({
+            businessName: b.name,
+            logoUrl: b.logo_url,
+            title: e.title,
+            message: e.message,
+            details: [["Último atendimento", service]],
+            ctaLabel: "Fazer o quiz (1 minuto)",
+            ctaUrl: quizUrl(token),
+            secondaryLabel: "Prefiro já agendar",
+            secondaryUrl: bookSame,
+            footer: footer(b),
+            unsubscribeUrl: unsubscribeUrl(token),
+          }),
+          text: `${e.message}\n\nFazer o quiz: ${quizUrl(token)}\nPrefiro já agendar: ${bookSame}\n\n${footer(b)}\nNão quer mais receber? ${unsubscribeUrl(token)}`,
+          replyTo: b.email,
+          fromName: b.name,
+          unsubscribeUrl: unsubscribeUrl(token),
+        });
+        await logMessage(db, { business_id: cfg.business_id, appointment_id: f.appointment_id, template: "retorno_quiz", dedupe: `retorno2:${f.appointment_id}`, to: c.email! }, r);
+        if (r.ok) {
+          await db.from("return_followups").update({ email2_at: new Date().toISOString() }).eq("id", f.id);
+          out.email2++;
+        }
+        continue;
+      }
+
+      const answers: ReturnQuizAnswers | null = f.quiz ? parseReturnAnswers((f.quiz as { respostas?: unknown }).respostas) : null;
+      const wa = b.whatsapp_phone ? whatsappLink(b.whatsapp_phone, `Oi, Julia! Respondi o quiz de retorno e queria falar sobre o meu próximo atendimento (${service}). 💛`) : null;
+      const e = thirdEmail(first, service, answers, { referralLabel, hasWhatsapp: Boolean(wa) });
+      const ctaUrl = e.cta === "whatsapp" && wa ? wa : e.cta === "agendar_mesmo" ? bookSame : e.cta === "quiz" ? quizUrl(token) : bookBase;
+      const secondary = answers ? (e.cta === "whatsapp" ? { label: "Prefiro já agendar", url: bookSame } : undefined) : { label: "Responder o quiz (1 minuto)", url: quizUrl(token) };
+      const r = await sendEmail({
+        to: c.email!,
+        subject: e.subject,
+        html: renderEmailHtml({
+          businessName: b.name,
+          logoUrl: b.logo_url,
+          title: e.title,
+          message: e.message,
+          details: [["Último atendimento", service]],
+          ctaLabel: e.ctaLabel,
+          ctaUrl,
+          secondaryLabel: secondary?.label,
+          secondaryUrl: secondary?.url,
+          footer: footer(b),
+          unsubscribeUrl: unsubscribeUrl(token),
+        }),
+        text: `${e.message}\n\n${e.ctaLabel}: ${ctaUrl}${secondary ? `\n${secondary.label}: ${secondary.url}` : ""}\n\n${footer(b)}\nNão quer mais receber? ${unsubscribeUrl(token)}`,
+        replyTo: b.email,
+        fromName: b.name,
+        unsubscribeUrl: unsubscribeUrl(token),
       });
-      if (r.ok) sent++;
+      await logMessage(db, { business_id: cfg.business_id, appointment_id: f.appointment_id, template: "retorno_final", dedupe: `retorno3:${f.appointment_id}`, to: c.email! }, r);
+      if (r.ok) {
+        await db.from("return_followups").update({ email3_at: new Date().toISOString() }).eq("id", f.id);
+        out.email3++;
+      }
     }
   }
-  return sent;
+  return out;
 }

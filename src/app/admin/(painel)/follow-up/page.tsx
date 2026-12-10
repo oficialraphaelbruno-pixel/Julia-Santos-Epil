@@ -52,8 +52,27 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
       .eq("business_id", ctx.business.id)
       .order("created_at", { ascending: false })
       .limit(500),
-    ctx.supabase.from("assistant_settings").select("followup_return_days").eq("business_id", ctx.business.id).maybeSingle(),
+    ctx.supabase
+      .from("assistant_settings")
+      .select("followup_return_days, followup_quiz_enabled, followup_second_days, followup_third_hours")
+      .eq("business_id", ctx.business.id)
+      .maybeSingle(),
   ]);
+  const { data: journeys } = await ctx.supabase
+    .from("return_followups")
+    .select("email1_at, email2_at, email3_at, quiz_at, stopped_reason")
+    .eq("business_id", ctx.business.id)
+    .gte("created_at", new Date(Date.now() - 90 * 86400000).toISOString())
+    .limit(2000);
+  const js = journeys ?? [];
+  const funnel = [
+    { label: "Receberam o e-mail 1", value: js.filter((j) => j.email1_at).length },
+    { label: "Receberam o quiz", value: js.filter((j) => j.email2_at).length },
+    { label: "Responderam o quiz", value: js.filter((j) => j.quiz_at).length },
+    { label: "Receberam o e-mail 3", value: js.filter((j) => j.email3_at).length },
+    { label: "Voltaram a agendar", value: js.filter((j) => j.stopped_reason === "agendou").length },
+    { label: "Saíram da lista", value: js.filter((j) => j.stopped_reason === "descadastrou").length },
+  ];
   const all = (leads ?? []) as Lead[];
   const count = (k: LeadStatus) => all.filter((l) => l.status === k).length;
   const list = tab === "todos" ? all : all.filter((l) => l.status === tab);
@@ -118,7 +137,28 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
           <p className="flex items-center gap-2 font-display text-lg text-ink">
             <Sparkles className="size-5 text-gold" /> Follow-up automático
           </p>
-          <FollowupSettings days={(settings?.followup_return_days as number | null) ?? null} canEdit={ctx.canEdit("assistente")} />
+          <FollowupSettings
+            config={{
+              days: (settings?.followup_return_days as number | null) ?? null,
+              quiz: Boolean(settings?.followup_quiz_enabled),
+              secondDays: (settings?.followup_second_days as number | undefined) ?? 7,
+              thirdHours: (settings?.followup_third_hours as number | undefined) ?? 72,
+            }}
+            canEdit={ctx.canEdit("assistente")}
+          />
+          {js.length ? (
+            <div className="rounded-2xl border border-line p-4" data-testid="followup-funil">
+              <p className="mb-2 text-[13px] font-medium text-ink">Últimos 90 dias</p>
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {funnel.map((f) => (
+                  <div key={f.label} className="rounded-xl bg-ivory px-3 py-2">
+                    <dt className="text-[12px] text-muted">{f.label}</dt>
+                    <dd className="font-display text-xl text-ink">{f.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
         </section>
         <section className="card-premium space-y-3 p-5 text-sm text-ink/80 sm:p-6">
           <p className="flex items-center gap-2 font-display text-lg text-ink">

@@ -31,13 +31,30 @@ function getTransport() {
   return transporter;
 }
 
-export async function sendEmail(opts: { to: string; subject: string; html: string; text: string; replyTo?: string | null; fromName?: string }) {
+export async function sendEmail(opts: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  replyTo?: string | null;
+  fromName?: string;
+  /** Link de descadastro (cabeçalho List-Unsubscribe: ajuda a não cair no spam). */
+  unsubscribeUrl?: string;
+}) {
   const t = getTransport();
   if (!t) return { ok: false as const, skipped: true, error: "E-mail não configurado" };
   const c = emailConfig();
   const from = opts.fromName && !c.from.includes("<") ? `"${opts.fromName.replace(/"/g, "")}" <${c.from}>` : c.from;
   try {
-    const info = await t.sendMail({ from, to: opts.to, subject: opts.subject, html: opts.html, text: opts.text, replyTo: opts.replyTo ?? undefined });
+    const info = await t.sendMail({
+      from,
+      to: opts.to,
+      subject: opts.subject,
+      html: opts.html,
+      text: opts.text,
+      replyTo: opts.replyTo ?? undefined,
+      ...(opts.unsubscribeUrl ? { list: { unsubscribe: opts.unsubscribeUrl } } : {}),
+    });
     return { ok: true as const, id: info.messageId as string };
   } catch (e) {
     return { ok: false as const, skipped: false, error: e instanceof Error ? e.message : "Falha no envio" };
@@ -58,6 +75,11 @@ export function renderEmailHtml(opts: {
   ctaLabel?: string;
   ctaUrl?: string;
   footer?: string;
+  /** Link discreto abaixo do botão (ex.: "Prefiro já agendar"). */
+  secondaryLabel?: string;
+  secondaryUrl?: string;
+  /** Mostra "Não quero mais receber estes e-mails" no rodapé. */
+  unsubscribeUrl?: string;
 }) {
   const logo = opts.logoUrl ? (opts.logoUrl.startsWith("http") ? opts.logoUrl : `${SITE_URL}${opts.logoUrl}`) : null;
   // Fundo branco e texto dourado. O "background-image" branco e o color-scheme "light only"
@@ -84,9 +106,15 @@ export function renderEmailHtml(opts: {
 <tr><td bgcolor="#ffffff" style="padding:20px 32px;${W}"><table role="presentation" width="100%" style="border-top:1px solid #E3D3B5;border-bottom:1px solid #E3D3B5;padding:8px 0">${rows}</table></td></tr>
 ${
   opts.ctaUrl
-    ? `<tr><td align="center" bgcolor="#ffffff" style="padding:0 32px 28px;${W}"><a href="${esc(opts.ctaUrl)}" style="display:inline-block;background-color:#B68D40;background-image:linear-gradient(#B68D40,#B68D40);color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 28px;border-radius:999px">${esc(opts.ctaLabel ?? "Ver agendamento")}</a></td></tr>`
+    ? `<tr><td align="center" bgcolor="#ffffff" style="padding:0 32px 28px;${W}"><a href="${esc(opts.ctaUrl)}" style="display:inline-block;background-color:#B68D40;background-image:linear-gradient(#B68D40,#B68D40);color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 28px;border-radius:999px">${esc(opts.ctaLabel ?? "Ver agendamento")}</a>${
+        opts.secondaryUrl && opts.secondaryLabel
+          ? `<p style="margin:14px 0 0;font-size:14px"><a href="${esc(opts.secondaryUrl)}" style="color:#92702E;text-decoration:underline">${esc(opts.secondaryLabel)}</a></p>`
+          : ""
+      }</td></tr>`
     : ""
 }
-<tr><td bgcolor="#ffffff" style="padding:16px 32px 24px;text-align:center;font-size:12px;color:#8C6D33;border-top:1px solid #F1E7D3;${W}">${esc(opts.footer ?? opts.businessName)}</td></tr>
+<tr><td bgcolor="#ffffff" style="padding:16px 32px 24px;text-align:center;font-size:12px;color:#8C6D33;border-top:1px solid #F1E7D3;${W}">${esc(opts.footer ?? opts.businessName)}${
+    opts.unsubscribeUrl ? `<br><a href="${esc(opts.unsubscribeUrl)}" style="color:#8C6D33;text-decoration:underline">Não quero mais receber estes e-mails</a>` : ""
+  }</td></tr>
 </table></td></tr></table></body></html>`;
 }

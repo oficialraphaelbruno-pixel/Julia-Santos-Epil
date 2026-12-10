@@ -67,11 +67,22 @@ export function LeadActions({ id, status, whatsappHref }: { id: string; status: 
   );
 }
 
-export function FollowupSettings({ days, canEdit }: { days: number | null; canEdit: boolean }) {
+export interface FollowupConfig {
+  days: number | null;
+  quiz: boolean;
+  secondDays: number;
+  thirdHours: number;
+}
+
+export function FollowupSettings({ config, canEdit }: { config: FollowupConfig; canEdit: boolean }) {
   const router = useRouter();
-  const [enabled, setEnabled] = useState(days !== null);
-  const [value, setValue] = useState(String(days ?? 30));
+  const [enabled, setEnabled] = useState(config.days !== null);
+  const [value, setValue] = useState(String(config.days ?? 30));
+  const [quiz, setQuiz] = useState(config.quiz);
+  const [second, setSecond] = useState(String(config.secondDays));
+  const [third, setThird] = useState(String(config.thirdHours));
   const [pending, start] = useTransition();
+  const num = (v: string) => v.replace(/\D/g, "");
   return (
     <form
       className="space-y-3"
@@ -79,7 +90,7 @@ export function FollowupSettings({ days, canEdit }: { days: number | null; canEd
       onSubmit={(e) => {
         e.preventDefault();
         start(async () => {
-          const r = await saveFollowupSettingsAction(enabled ? Number(value) : null);
+          const r = await saveFollowupSettingsAction(enabled ? Number(value) : null, { quiz, secondDays: Number(second), thirdHours: Number(third) });
           if (r.ok) {
             toast.success(r.message ?? "Salvo.");
             router.refresh();
@@ -97,19 +108,36 @@ export function FollowupSettings({ days, canEdit }: { days: number | null; canEd
         <Switch checked={enabled} onCheckedChange={setEnabled} disabled={!canEdit} aria-label="Lembrete de retorno" data-testid="followup-retorno" />
       </label>
       {enabled ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
-          Enviar
-          <Input
-            inputMode="numeric"
-            value={value}
-            onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))}
-            disabled={!canEdit}
-            className="h-10 w-20 text-center"
-            aria-label="Dias depois do atendimento"
-            data-testid="followup-dias"
-          />
-          dias depois do atendimento.
-        </div>
+        <>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
+            <b className="mr-1">E-mail 1:</b> enviar
+            <Input inputMode="numeric" value={value} onChange={(e) => setValue(num(e.target.value))} disabled={!canEdit} className="h-10 w-20 text-center" aria-label="Dias depois do atendimento" data-testid="followup-dias" />
+            dias depois do atendimento.
+          </div>
+          <label className="flex items-center justify-between gap-3 rounded-2xl bg-ivory p-4">
+            <span>
+              <span className="block font-medium text-ink">Sequência com quiz (e-mails 2 e 3)</span>
+              <span className="text-[13px] text-muted">
+                Se ela não agendar, recebe um quiz rapidinho sobre a pele e, depois, um último e-mail feito a partir das respostas. Para sozinho quando ela agenda.
+              </span>
+            </span>
+            <Switch checked={quiz} onCheckedChange={setQuiz} disabled={!canEdit} aria-label="Sequência com quiz" data-testid="followup-quiz" />
+          </label>
+          {quiz ? (
+            <div className="space-y-2 text-sm text-ink">
+              <div className="flex flex-wrap items-center gap-2">
+                <b className="mr-1">E-mail 2 (quiz):</b>
+                <Input inputMode="numeric" value={second} onChange={(e) => setSecond(num(e.target.value))} disabled={!canEdit} className="h-10 w-20 text-center" aria-label="Dias depois do e-mail 1" data-testid="followup-dias-2" />
+                dias depois do e-mail 1.
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <b className="mr-1">E-mail 3:</b>
+                <Input inputMode="numeric" value={third} onChange={(e) => setThird(num(e.target.value))} disabled={!canEdit} className="h-10 w-20 text-center" aria-label="Horas depois do e-mail 2" data-testid="followup-horas-3" />
+                horas depois do e-mail 2.
+              </div>
+            </div>
+          ) : null}
+        </>
       ) : null}
       {canEdit ? (
         <div className="flex justify-end">
