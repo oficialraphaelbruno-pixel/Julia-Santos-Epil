@@ -125,15 +125,17 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
             <Link key={c.id} href={`/admin/clientes/${c.id}`} className="flex items-center gap-4 px-4 py-3.5 transition hover:bg-ivory/60 sm:px-6">
               {c.photo_path && photos.get(c.photo_path) ? (
                 // eslint-disable-next-line @next/next/no-img-element -- link temporário do Storage
-                <img src={photos.get(c.photo_path)} alt="" className="size-10 shrink-0 rounded-full object-cover" />
+                <img src={photos.get(c.photo_path)} alt="" className="size-10 shrink-0 rounded-full object-cover" data-sensitive />
               ) : (
-                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-cream font-display text-gold-dark">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-cream font-display text-gold-dark" data-sensitive>
                   {c.full_name.charAt(0).toUpperCase()}
                 </span>
               )}
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium text-ink">
-                  <span className="truncate">{c.full_name}</span>
+                  <span className="truncate" data-sensitive>
+                    {c.full_name}
+                  </span>
                   {c.permuta ? (
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800" data-testid="badge-permuta">
                       ⭐ Parceiro VIP
@@ -151,10 +153,14 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
                     </span>
                   ) : null}
                 </p>
-                <p className="text-[13px] text-muted">{formatPhone(c.phone)}</p>
+                <p className="text-[13px] text-muted" data-sensitive>
+                  {formatPhone(c.phone)}
+                </p>
               </div>
               <div className="hidden text-right text-[13px] sm:block">
-                <p className="text-ink/80">{c.completed_count} atend. · {formatMoney(c.total_spent_cents)}</p>
+                <p className="text-ink/80" data-sensitive>
+                  {c.completed_count} atend. · {formatMoney(c.total_spent_cents)}
+                </p>
                 <p className="text-muted">
                   {c.next_appointment
                     ? `Próximo: ${formatDate(c.next_appointment, tz)}`

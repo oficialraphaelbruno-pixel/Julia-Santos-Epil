@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/ui/empty";
 import { FollowupSettings, LeadActions } from "@/components/admin/followup-manager";
 import { LEAD_STATUS_LABEL, type LeadStatus } from "@/lib/leads";
 import { requireAdmin } from "@/lib/auth";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, nowMs } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import { whatsappLink } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
@@ -62,7 +62,7 @@ export default async function FollowupPage({ searchParams }: { searchParams: Pro
     .from("return_followups")
     .select("email1_at, email2_at, email3_at, quiz_at, stopped_reason")
     .eq("business_id", ctx.business.id)
-    .gte("created_at", new Date(Date.now() - 90 * 86400000).toISOString())
+    .gte("created_at", new Date(nowMs() - 90 * 86400000).toISOString())
     .limit(2000);
   const js = journeys ?? [];
   const funnel = [

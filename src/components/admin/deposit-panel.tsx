@@ -59,7 +59,9 @@ export function DepositPanel({
         <p className="font-display text-lg">{full ? "Pagamento completo (pelo site)" : "Sinal (Pix)"}</p>
         <span className={`text-sm font-medium ${LABEL[status][1]}`}>{LABEL[status][0]}</span>
       </div>
-      <p className="mt-1 text-2xl font-display text-gold-deep">{formatMoney(amountCents)}</p>
+      <p className="mt-1 text-2xl font-display text-gold-deep" data-sensitive>
+        {formatMoney(amountCents)}
+      </p>
       {status === "aguardando" && dueAt ? (
         <p className={`mt-1 text-[13px] ${overdue ? "font-medium text-rose-700" : "text-muted"}`}>
           {overdue ? "Prazo vencido em " : "Prazo: "}

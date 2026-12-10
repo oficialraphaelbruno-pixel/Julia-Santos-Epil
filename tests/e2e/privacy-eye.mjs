@@ -62,6 +62,40 @@ await step("E4", "Clicar de novo mostra tudo", async () => {
   return "visível";
 });
 
+await step("E5", "Com o olhinho fechado, Financeiro, Clientes, E-mails, Insights e Agenda também ficam embaçados", async () => {
+  await p.getByTestId("privacy-toggle").click(); // fecha de novo
+  await p.waitForTimeout(300);
+  const out = [];
+  for (const path of ["/admin/financeiro", "/admin/clientes", "/admin/emails", "/admin/insights", "/admin/agenda?view=lista"]) {
+    await p.goto(`${BASE}${path}`);
+    await p.getByTestId("privacy-toggle").waitFor();
+    const n = await p.locator("[data-sensitive]").count();
+    if (!n) throw new Error(`${path}: nada marcado`);
+    if (!/blur/.test(await p.locator("[data-sensitive]").first().evaluate((el) => getComputedStyle(el).filter))) throw new Error(`${path}: sem blur`);
+    if (!/Mostrar dados/.test(await p.getByTestId("privacy-toggle").innerText())) throw new Error(`${path}: botão`);
+    out.push(`${path.split("/")[2].split("?")[0]} ${n}`);
+  }
+  await p.goto(`${BASE}/admin/financeiro`);
+  await p.screenshot({ path: `${SHOTS}/painel-olho-financeiro.png` });
+  await p.goto(`${BASE}/admin/clientes`);
+  await p.screenshot({ path: `${SHOTS}/painel-olho-clientes.png` });
+  const cid = await p.locator('a[href^="/admin/clientes/"]').filter({ hasNot: p.locator('[href$="novo"]') }).first().getAttribute("href");
+  await p.goto(`${BASE}${cid}`);
+  if (!/blur/.test(await p.locator("[data-sensitive]").first().evaluate((el) => getComputedStyle(el).filter))) throw new Error("ficha: sem blur");
+  out.push("ficha da cliente ok");
+  return out.join(" · ");
+});
+
+await step("E6", "Abrir os dados numa página vale para todas", async () => {
+  await p.getByTestId("privacy-toggle").click();
+  await p.waitForTimeout(400);
+  await p.goto(`${BASE}/admin/financeiro`);
+  await p.getByTestId("privacy-toggle").waitFor();
+  await p.waitForTimeout(400);
+  if ((await p.locator("[data-sensitive]").first().evaluate((el) => getComputedStyle(el).filter)) !== "none") throw new Error("continua embaçado");
+  return "visível em todas";
+});
+
 await browser.close();
 const ok = results.filter(Boolean).length;
 console.log(`\nOlhinho do painel: ${ok}/${results.length} aprovados.`);

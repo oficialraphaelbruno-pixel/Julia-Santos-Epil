@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Ban, CalendarPlus, Cake, Mail, Phone } from "lucide-react";
 import { ClientProfileActions } from "@/components/admin/client-profile-actions";
 import { ClientPhoto } from "@/components/admin/client-photo";
+import { PrivacyToggle } from "@/components/admin/privacy-toggle";
 import { signedClientPhotos } from "@/lib/client-photos";
 import { ClientReferralCard, type ClientReferralData } from "@/components/admin/client-referral-card";
 import { clientReferralLink } from "@/lib/public-data";
@@ -79,10 +80,12 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
 
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
-          <ClientPhoto clientId={c.id} name={c.full_name} url={photoUrl} canEdit={!anonymized} />
+          <div data-sensitive>
+            <ClientPhoto clientId={c.id} name={c.full_name} url={photoUrl} canEdit={!anonymized} />
+          </div>
           <div>
             <h1 className="text-3xl text-ink">
-              {c.full_name}
+              <span data-sensitive>{c.full_name}</span>
               {c.permuta ? (
                 <span className="ml-3 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 align-middle text-[12px] font-medium text-amber-800" data-testid="badge-permuta">
                   ⭐ Parceiro VIP
@@ -96,8 +99,11 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             </p>
           </div>
         </div>
-        {isAnonymizedPhone(c.phone) ? null : (
-          <div className="flex flex-wrap gap-2">
+        {isAnonymizedPhone(c.phone) ? (
+          <PrivacyToggle />
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <PrivacyToggle />
             <Button asChild size="sm">
               <Link href={`/admin/agenda/novo?cliente=${c.id}`}>
                 <CalendarPlus /> Agendar
@@ -128,17 +134,21 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           <Card>
             <CardContent className="space-y-3 text-sm">
               <p className="flex items-center gap-3">
-                <Phone className="size-4 text-gold" /> {formatPhone(c.phone)}
+                <Phone className="size-4 text-gold" /> <span data-sensitive>{formatPhone(c.phone)}</span>
               </p>
               {c.email ? (
                 <p className="flex items-center gap-3">
-                  <Mail className="size-4 text-gold" /> {c.email}
+                  <Mail className="size-4 text-gold" /> <span data-sensitive>{c.email}</span>
                 </p>
               ) : null}
               {c.birthday ? (
                 <p className="flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="cliente-aniversario">
-                  <Cake className="size-4 text-gold" /> Aniversário: {formatDateKey(c.birthday, "dd 'de' MMMM")}
-                  {ageOn(c.birthday, today) !== null ? <span className="text-muted">({ageOn(c.birthday, today)} anos)</span> : null}
+                  <Cake className="size-4 text-gold" /> Aniversário: <span data-sensitive>{formatDateKey(c.birthday, "dd 'de' MMMM")}</span>
+                  {ageOn(c.birthday, today) !== null ? (
+                    <span className="text-muted" data-sensitive>
+                      ({ageOn(c.birthday, today)} anos)
+                    </span>
+                  ) : null}
                   {daysUntilBirthday(c.birthday, today) === 0 ? (
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-medium text-amber-800">Hoje! 🎉</span>
                   ) : daysUntilBirthday(c.birthday, today) <= 7 ? (
@@ -155,7 +165,11 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
               <p className="text-[13px] text-muted">
                 Mensagens de relacionamento: {c.marketing_consent ? `autorizadas${c.marketing_consent_at ? ` em ${formatDate(c.marketing_consent_at, tz)}` : ""}` : "não autorizadas"}
               </p>
-              {c.notes ? <p className="whitespace-pre-line rounded-xl bg-ivory p-3 text-ink/80">{c.notes}</p> : null}
+              {c.notes ? (
+                <p className="whitespace-pre-line rounded-xl bg-ivory p-3 text-ink/80" data-sensitive>
+                  {c.notes}
+                </p>
+              ) : null}
             </CardContent>
           </Card>
 
@@ -167,7 +181,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
             ].map(([k, v]) => (
               <div key={k} className="card-premium p-4 text-center">
                 <p className="text-[11px] uppercase tracking-wider text-muted">{k}</p>
-                <p className="mt-1 font-display text-lg text-ink">{v}</p>
+                <p className="mt-1 font-display text-lg text-ink" data-sensitive>
+                  {v}
+                </p>
               </div>
             ))}
           </div>
@@ -250,7 +266,9 @@ function AppointmentLine({
           <p className="font-medium text-ink">{a.service_name}</p>
           <p className="text-[13px] text-muted">{formatDateTime(a.starts_at, tz)}</p>
         </div>
-        <span className="text-[13px] text-ink/70">{formatMoney(a.price_cents)}</span>
+        <span className="text-[13px] text-ink/70" data-sensitive>
+          {formatMoney(a.price_cents)}
+        </span>
         <StatusBadge status={a.status} />
       </Link>
     </li>

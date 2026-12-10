@@ -318,7 +318,9 @@ export function ExpenseList({ expenses, today, title, empty }: { expenses: Expen
                 </p>
               </div>
               <div className="text-right">
-                <p className="font-semibold tabular-nums text-ink">{formatMoney(e.amount_cents)}</p>
+                <p className="font-semibold tabular-nums text-ink" data-sensitive>
+                  {formatMoney(e.amount_cents)}
+                </p>
                 <p className={cn("text-[12px]", e.paid_at ? "text-emerald-700" : overdue ? "font-medium text-rose-700" : "text-amber-700")}>
                   {e.paid_at ? `Paga em ${formatDateKey(e.paid_at)}` : overdue ? "Vencida" : "A pagar"}
                 </p>
@@ -382,13 +384,15 @@ export function IncomeList({ incomes }: { incomes: IncomeRow[] }) {
           <li key={p.id} className="flex items-center gap-3 py-3 text-sm">
             <Receipt className={cn("size-4 shrink-0", p.kind === "estorno" ? "text-rose-600" : "text-gold")} />
             <div className="min-w-0 flex-1">
-              <p className="truncate font-medium text-ink">{p.label}</p>
+              <p className="truncate font-medium text-ink" data-sensitive>
+                {p.label}
+              </p>
               <p className="text-[12.5px] text-muted">
                 {formatDateKey(p.date_key)} · {PAYMENT_METHOD_LABEL[p.method]}
                 {p.kind === "estorno" ? " · estorno" : ""}
               </p>
             </div>
-            <span className={cn("font-semibold tabular-nums", p.kind === "estorno" ? "text-rose-700" : "text-emerald-800")}>
+            <span className={cn("font-semibold tabular-nums", p.kind === "estorno" ? "text-rose-700" : "text-emerald-800")} data-sensitive>
               {p.kind === "estorno" ? "−" : "+"}
               {formatMoney(p.amount_cents)}
             </span>

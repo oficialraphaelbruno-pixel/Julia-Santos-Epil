@@ -64,7 +64,7 @@ export function PaymentPanel({
     <div>
       <div className="flex items-center justify-between">
         <p className="font-display text-lg">Pagamento</p>
-        <span className={remaining === 0 && paid > 0 ? "text-sm font-medium text-emerald-700" : "text-sm text-muted"}>
+        <span className={remaining === 0 && paid > 0 ? "text-sm font-medium text-emerald-700" : "text-sm text-muted"} data-sensitive>
           {paid === 0 ? "Não registrado" : remaining === 0 ? "Quitado" : `Restante ${formatMoney(remaining)}`}
         </span>
       </div>
@@ -72,7 +72,7 @@ export function PaymentPanel({
         {payments.map((p) => (
           <li key={p.id} className="flex items-center gap-3 rounded-xl bg-ivory px-3 py-2 text-sm">
             <Wallet className="size-4 text-gold" />
-            <span className="flex-1">
+            <span className="flex-1" data-sensitive>
               {PAYMENT_METHOD_LABEL[p.method]} · {formatMoney(p.amount_cents)}
               {p.discount_cents ? ` (desconto ${formatMoney(p.discount_cents)})` : ""}
               {p.card_channel ? (

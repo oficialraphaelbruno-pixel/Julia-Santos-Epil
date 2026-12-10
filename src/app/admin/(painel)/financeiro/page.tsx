@@ -46,7 +46,7 @@ function Bars({ items, total, color, label }: { items: { nome: string; total: nu
         <li key={i.nome}>
           <div className="flex justify-between gap-3 text-sm">
             <span className="truncate">{label ? label(i.nome) : i.nome}</span>
-            <span className="tabular-nums text-muted">{formatMoney(i.total)}</span>
+            <span className="tabular-nums text-muted" data-sensitive>{formatMoney(i.total)}</span>
           </div>
           <div className="mt-1 h-1.5 rounded-full bg-cream">
             <div className={cn("h-full rounded-full", color)} style={{ width: `${Math.max(3, (i.total / (total || 1)) * 100)}%` }} />
@@ -144,7 +144,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       </div>
 
       {(s.despesas_vencidas_qtd ?? 0) > 0 ? (
-        <p className="mb-4 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <p className="mb-4 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" data-sensitive>
           <AlertTriangle className="size-4 shrink-0" /> {s.despesas_vencidas_qtd} despesa(s) vencida(s) sem pagamento: {formatMoney(s.despesas_vencidas_cents)}
         </p>
       ) : null}
@@ -161,8 +161,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               <p className="text-[12.5px] text-muted">{k.label}</p>
               <k.icon className="size-4 text-champagne" />
             </div>
-            <p className={cn("mt-2 font-display text-2xl", k.tone)}>{formatMoney(k.value)}</p>
-            <p className="mt-1 text-[11.5px] text-muted">{k.hint}</p>
+            <p className={cn("mt-2 font-display text-2xl", k.tone)} data-sensitive>
+              {formatMoney(k.value)}
+            </p>
+            <p className="mt-1 text-[11.5px] text-muted" data-sensitive>
+              {k.hint}
+            </p>
           </div>
         ))}
       </div>
@@ -179,8 +183,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
               {l === "Descontos com cupons" ? <TicketPercent className="size-3.5" /> : null}
               {l}
             </p>
-            <p className="mt-1 font-display text-lg text-ink">{v}</p>
-            <p className="text-[11px] text-muted">{h}</p>
+            <p className="mt-1 font-display text-lg text-ink" data-sensitive>
+              {v}
+            </p>
+            <p className="text-[11px] text-muted" data-sensitive>
+              {h}
+            </p>
           </div>
         ))}
       </div>
@@ -191,16 +199,20 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       >
         <span className="flex items-center gap-2 text-muted">
           <CreditCard className="size-4 text-champagne" /> Taxas de cartão no mês (InfinitePay):{" "}
-          <strong className="text-ink">{formatMoney(taxasCartao)}</strong>
+          <strong className="text-ink" data-sensitive>
+            {formatMoney(taxasCartao)}
+          </strong>
         </span>
         <span className="text-muted">
-          Recebido líquido após taxas: <strong className="text-emerald-800">{formatMoney(liquido - taxasCartao)}</strong>
+          Recebido líquido após taxas: <strong className="text-emerald-800" data-sensitive>
+            {formatMoney(liquido - taxasCartao)}
+          </strong>
         </span>
       </div>
 
       <div className="card-premium mt-5 p-5 sm:p-6">
         <p className="font-display text-lg">Últimos 6 meses</p>
-        <div className="mt-4 flex h-44 items-end gap-3 sm:gap-6" role="img" aria-label="Receitas e despesas dos últimos 6 meses">
+        <div className="mt-4 flex h-44 items-end gap-3 sm:gap-6" role="img" aria-label="Receitas e despesas dos últimos 6 meses" data-sensitive>
           {(s.serie ?? []).map((x) => (
             <div key={x.mes} className="flex flex-1 flex-col items-center gap-2">
               <div className="flex h-36 w-full items-end justify-center gap-1">

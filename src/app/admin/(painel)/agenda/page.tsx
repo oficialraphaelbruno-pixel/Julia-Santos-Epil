@@ -251,7 +251,7 @@ export default async function AgendaPage({
                       <div key={r.id} className="flex items-center gap-1 truncate text-[11px] leading-tight">
                         <span className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[r.status])} />
                         <span className="hidden tabular-nums text-muted sm:inline">{formatTime(r.starts_at, tz)}</span>
-                        <span className="truncate">{r.client?.full_name.split(" ")[0]}</span>
+                        <span className="truncate" data-sensitive>{r.client?.full_name.split(" ")[0]}</span>
                       </div>
                     ))}
                     {items.length > 3 ? <p className="text-[11px] text-gold-dark">+{items.length - 3}</p> : null}
@@ -304,7 +304,7 @@ function AppointmentRow({ r, tz }: { r: Row; tz: string }) {
     <Link href={`/admin/agenda/${r.id}`} className="flex items-center gap-4 px-4 py-3 transition hover:bg-ivory/60 sm:px-5">
       <span className="w-14 font-display text-lg tabular-nums text-gold-dark">{formatTime(r.starts_at, tz)}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium text-ink">{r.client?.full_name}</p>
+        <p className="truncate font-medium text-ink" data-sensitive>{r.client?.full_name}</p>
         <p className="truncate text-[13px] text-muted">
           {r.service_name} · até {formatTime(r.ends_at, tz)}
           {r.source === "online" ? <Globe className="ml-1.5 inline size-3 text-gold" aria-label="Agendado pelo site" /> : null}
@@ -413,7 +413,7 @@ function TimeGrid({
                       style={{ top, height: h }}
                     >
                       <span className="font-semibold tabular-nums text-gold-dark">{formatTime(r.starts_at, tz)}</span>{" "}
-                      <span className="font-medium text-ink">{r.client?.full_name.split(" ")[0]}</span>
+                      <span className="font-medium text-ink" data-sensitive>{r.client?.full_name.split(" ")[0]}</span>
                       <span className="block truncate text-muted">{r.service_name}</span>
                     </Link>
                   );

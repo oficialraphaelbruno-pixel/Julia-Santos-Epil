@@ -97,7 +97,7 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink" data-testid="email-total">
-          <b>{rows.length}</b> {rows.length === 1 ? "e-mail" : "e-mails"}
+          <b data-sensitive>{rows.length}</b> {rows.length === 1 ? "e-mail" : "e-mails"}
           {filtered ? ` (de ${all.length} no total)` : ""}
         </p>
         {rows.length ? (
@@ -127,13 +127,15 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-ink">
                   {r.clientId ? (
-                    <Link href={`/admin/clientes/${r.clientId}`} className="hover:underline">
+                    <Link href={`/admin/clientes/${r.clientId}`} className="hover:underline" data-sensitive>
                       {r.name}
                     </Link>
                   ) : (
                     <span className="text-muted">Sem cadastro</span>
                   )}{" "}
-                  <span className="font-normal text-ink/70">· {r.email}</span>
+                  <span className="font-normal text-ink/70">
+                    · <span data-sensitive>{r.email}</span>
+                  </span>
                 </p>
                 <p className="mt-0.5 text-[12.5px] text-muted">
                   {r.interests.map((t) => (

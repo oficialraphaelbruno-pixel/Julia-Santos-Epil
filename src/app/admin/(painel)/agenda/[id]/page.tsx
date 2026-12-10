@@ -11,6 +11,7 @@ import { PIX_KEY_TYPE_LABEL, formatPixKey } from "@/lib/pix";
 import { nowMs } from "@/lib/format";
 import type { WhatsTemplate } from "@/lib/whatsapp";
 import { WhatsAppActions } from "@/components/admin/whatsapp-actions";
+import { PrivacyToggle } from "@/components/admin/privacy-toggle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
@@ -125,11 +126,14 @@ export default async function AppointmentPage({ params, searchParams }: { params
             {formatLongDate(a.starts_at, tz)} · {formatTime(a.starts_at, tz)}–{formatTime(a.ends_at, tz)}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <PrivacyToggle />
         <Button asChild variant="outline" size="sm">
           <Link href={`/admin/agenda/${a.id}?editar=1`}>
             <CalendarClock /> Editar / reagendar
           </Link>
         </Button>
+        </div>
       </div>
 
       <div className="mb-6">
@@ -150,8 +154,12 @@ export default async function AppointmentPage({ params, searchParams }: { params
                 <UserRound className="size-5" />
               </span>
               <span>
-                <span className="block font-medium text-ink">{a.client.full_name}</span>
-                <span className="text-[13px] text-muted">{formatPhone(a.client.phone)}</span>
+                <span className="block font-medium text-ink" data-sensitive>
+                  {a.client.full_name}
+                </span>
+                <span className="text-[13px] text-muted" data-sensitive>
+                  {formatPhone(a.client.phone)}
+                </span>
               </span>
             </Link>
             <dl className="grid grid-cols-2 gap-3 border-t border-line/70 pt-4 text-sm">
@@ -165,7 +173,9 @@ export default async function AppointmentPage({ params, searchParams }: { params
               </div>
               <div>
                 <dt className="text-muted">Valor</dt>
-                <dd className="font-medium">{formatMoney(a.price_cents)}</dd>
+                <dd className="font-medium" data-sensitive>
+                  {formatMoney(a.price_cents)}
+                </dd>
               </div>
               {a.coupon_code ? (
                 <div>
@@ -219,12 +229,12 @@ export default async function AppointmentPage({ params, searchParams }: { params
             </dl>
             {a.client_message ? (
               <p className="flex gap-2 rounded-xl bg-ivory p-3 text-sm">
-                <MessageSquareText className="mt-0.5 size-4 shrink-0 text-gold" /> <span><b className="font-medium">Mensagem da cliente:</b> {a.client_message}</span>
+                <MessageSquareText className="mt-0.5 size-4 shrink-0 text-gold" /> <span><b className="font-medium">Mensagem da cliente:</b> <span data-sensitive>{a.client_message}</span></span>
               </p>
             ) : null}
             {a.notes ? (
               <p className="flex gap-2 rounded-xl bg-ivory p-3 text-sm">
-                <NotebookPen className="mt-0.5 size-4 shrink-0 text-gold" /> {a.notes}
+                <NotebookPen className="mt-0.5 size-4 shrink-0 text-gold" /> <span data-sensitive>{a.notes}</span>
               </p>
             ) : null}
             {a.status === "cancelled" ? (

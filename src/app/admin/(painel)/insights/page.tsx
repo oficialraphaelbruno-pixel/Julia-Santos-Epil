@@ -49,11 +49,11 @@ function Card({ icon, title, value, help, now, before, testId }: { icon: React.R
       <p className="flex items-center gap-2 text-[13px] font-medium text-ink/70">
         <span className="grid size-8 place-items-center rounded-full bg-cream text-gold">{icon}</span> {title}
       </p>
-      <p className="mt-2 font-display text-4xl text-ink" data-testid={`${testId}-valor`}>
+      <p className="mt-2 font-display text-4xl text-ink" data-testid={`${testId}-valor`} data-sensitive>
         {n(value)}
       </p>
       <p className="mt-1 text-[12.5px] text-muted">{help}</p>
-      <div className="mt-2">
+      <div className="mt-2" data-sensitive>
         <Change now={now} before={before} />
       </div>
     </div>
@@ -69,7 +69,9 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
         <li key={r.label}>
           <div className="flex justify-between gap-3 text-[13.5px]">
             <span className="text-ink/80">{r.label}</span>
-            <span className="font-medium tabular-nums text-ink">{n(r.value)}</span>
+            <span className="font-medium tabular-nums text-ink" data-sensitive>
+              {n(r.value)}
+            </span>
           </div>
           <div className="mt-1 h-2 rounded-full bg-ivory">
             <div className="h-2 rounded-full bg-gold/80" style={{ width: `${Math.max(3, (r.value / max) * 100)}%` }} />
@@ -128,13 +130,13 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
       />
 
       <div className="card-premium mb-5 bg-ivory/70 p-5 text-[15px] leading-relaxed text-ink/85" data-testid="insights-resumo">
-        Nos últimos <b>{days} dias</b>, o site recebeu <b>{n(d.visits)} visitas</b>
+        Nos últimos <b>{days} dias</b>, o site recebeu <b data-sensitive>{n(d.visits)} visitas</b>
         {d.visits ? (
           <>
-            . De cada 100 visitas, <b>{clickRate}</b> clicaram em <b>Agendar</b> e <b>{n(d.bookings)}</b> agendamentos foram feitos pelo site
+            . De cada 100 visitas, <b data-sensitive>{clickRate}</b> clicaram em <b>Agendar</b> e <b data-sensitive>{n(d.bookings)}</b> agendamentos foram feitos pelo site
           </>
         ) : null}
-        .{mobilePct ? ` ${mobilePct}% das visitas vieram do celular.` : ""}
+        .{mobilePct ? <span data-sensitive>{` ${mobilePct}% das visitas vieram do celular.`}</span> : ""}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -148,7 +150,7 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
 
       <div className="card-premium mt-5 p-5 sm:p-6" data-testid="insights-grafico">
         <p className="mb-4 font-medium text-ink">Visitas por dia</p>
-        <div className="flex h-36 items-end gap-[3px]" role="img" aria-label="Gráfico de visitas por dia">
+        <div className="flex h-36 items-end gap-[3px]" role="img" aria-label="Gráfico de visitas por dia" data-sensitive>
           {series.map((s) => (
             <div
               key={s.day}
@@ -176,7 +178,10 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
           <p className="mb-4 font-medium text-ink">Páginas mais vistas</p>
           <Bars rows={d.pages.map((x) => ({ label: pageLabel(x.path), value: x.views }))} />
           <p className="mt-4 flex items-center gap-1.5 text-[12.5px] text-muted">
-            <Smartphone className="size-3.5" /> {mobilePct}% celular · {d.visits ? 100 - mobilePct : 0}% computador
+            <Smartphone className="size-3.5" />{" "}
+            <span data-sensitive>
+              {mobilePct}% celular · {d.visits ? 100 - mobilePct : 0}% computador
+            </span>
           </p>
         </div>
       </div>
