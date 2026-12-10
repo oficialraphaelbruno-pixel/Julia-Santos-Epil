@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Loader2, Search, TicketPercent, UserPlus, X } from "lucide-react";
+import { Clock, Loader2, Plus, Search, TicketPercent, UserPlus, X } from "lucide-react";
 import { adminSlotsAction, saveAppointmentAction } from "@/app/admin/actions/appointments";
 import { searchClientsAction } from "@/app/admin/actions/clients";
 import { ClientForm } from "@/components/admin/client-form";
@@ -26,6 +26,8 @@ interface ClientLite {
 export interface AppointmentFormValues {
   id?: string;
   serviceId: string;
+  /** Procedimentos adicionais (além do principal). */
+  extraServiceIds?: string[];
   client: ClientLite | null;
   professionalId: string;
   date: string;
@@ -64,9 +66,11 @@ export function AppointmentForm({
 }) {
   const router = useRouter();
   const [v, setV] = useState<AppointmentFormValues>(initial);
+  const extraIds = v.extraServiceIds ?? [];
+  const extraServices = extraIds.map((id) => services.find((s) => s.id === id)).filter((s): s is Service => !!s);
   const [allowOutside, setAllowOutside] = useState(false);
   const [slots, setSlots] = useState<string[]>([]);
-  const slotsKey = `${v.serviceId}|${v.date}`;
+  const slotsKey = `${v.serviceId}|${v.date}|${extraIds.join(",")}`;
   const [loadedSlotsKey, setLoadedSlotsKey] = useState<string | null>(null);
   const loadingSlots = loadedSlotsKey !== slotsKey;
   const [q, setQ] = useState("");
@@ -76,6 +80,16 @@ export function AppointmentForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const service = services.find((s) => s.id === v.serviceId);
+  const totalMinutes = (service?.duration_minutes ?? 0) + extraServices.reduce((t, s) => t + s.duration_minutes, 0);
+  const extrasPrice = extraServices.reduce((t, s) => t + s.price_cents, 0);
+
+  /** Inclui/tira um procedimento adicional e ajusta o valor pela diferença (mantém descontos já dados). */
+  function changeExtras(next: string[], deltaCents: number) {
+    setV((cur) => {
+      const now = parseMoneyToCents(cur.price);
+      return { ...cur, extraServiceIds: next, price: now === null ? cur.price : centsToInput(Math.max(0, now + deltaCents)) };
+    });
+  }
   const initialCoupon = initial.couponCode ?? "";
   const [couponCode, setCouponCode] = useState(initialCoupon);
   const coupon = coupons.find((c) => c.code === couponCode);
@@ -95,14 +109,15 @@ export function AppointmentForm({
   useEffect(() => {
     if (!v.serviceId || !v.date) return;
     let alive = true;
-    const key = `${v.serviceId}|${v.date}`;
-    adminSlotsAction(v.serviceId, v.date, v.id)
+    const ids = (v.extraServiceIds ?? []).join(",");
+    const key = `${v.serviceId}|${v.date}|${ids}`;
+    adminSlotsAction(v.serviceId, v.date, v.id, v.extraServiceIds ?? [])
       .then((s) => alive && setSlots(s))
       .finally(() => alive && setLoadedSlotsKey(key));
     return () => {
       alive = false;
     };
-  }, [v.serviceId, v.date, v.id]);
+  }, [v.serviceId, v.date, v.id, v.extraServiceIds]);
 
   useEffect(() => {
     if (v.client) return;
@@ -130,6 +145,7 @@ export function AppointmentForm({
         notes: v.notes,
         allowOutsideHours: allowOutside,
         couponCode,
+        extraServiceIds: extraIds.filter((x) => x !== v.serviceId),
       });
       if (res.ok && res.data) {
         toast.success(res.message ?? "Salvo!");
@@ -138,7 +154,7 @@ export function AppointmentForm({
       } else if (!res.ok) {
         toast.error(res.error);
         setErrors(res.fieldErrors ?? {});
-        adminSlotsAction(v.serviceId, v.date, v.id).then(setSlots);
+        adminSlotsAction(v.serviceId, v.date, v.id, extraIds).then(setSlots);
       }
     });
   }
@@ -210,7 +226,13 @@ export function AppointmentForm({
             value={v.serviceId}
             onChange={(e) => {
               const s = services.find((x) => x.id === e.target.value);
-              setV({ ...v, serviceId: e.target.value, price: s ? centsToInput(s.price_cents) : v.price, time: "" });
+              setV({
+                ...v,
+                serviceId: e.target.value,
+                extraServiceIds: extraIds.filter((x) => x !== e.target.value),
+                price: s ? centsToInput(s.price_cents + extraServices.filter((x) => x.id !== e.target.value).reduce((t, x) => t + x.price_cents, 0)) : v.price,
+                time: v.id ? v.time : "",
+              });
             }}
           >
             <option value="">Selecione…</option>
@@ -222,6 +244,63 @@ export function AppointmentForm({
             ))}
           </Select>
         </Field>
+
+        {/* Procedimentos adicionais */}
+        {v.serviceId ? (
+          <div className="rounded-2xl border border-line p-4" data-testid="ap-extras">
+            <p className="text-[13px] font-medium text-ink/80">Procedimentos adicionais</p>
+            <p className="mb-3 text-[12.5px] text-muted">Inclua outros procedimentos no mesmo atendimento. O valor e o tempo na agenda são ajustados.</p>
+            {extraServices.length ? (
+              <ul className="mb-3 divide-y divide-line/70 rounded-xl border border-line/70">
+                {extraServices.map((s) => (
+                  <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm" data-testid="ap-extra-item">
+                    <span className="min-w-0">
+                      <span className="font-medium text-ink">{s.name}</span>
+                      <span className="block text-[12.5px] text-muted">
+                        {formatMoney(s.price_cents)} · {formatDuration(s.duration_minutes)}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="rounded-full p-1.5 text-muted hover:bg-rose-50 hover:text-rose-700"
+                      aria-label={`Tirar ${s.name}`}
+                      onClick={() => changeExtras(extraIds.filter((x) => x !== s.id), -s.price_cents)}
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="flex items-center gap-2">
+              <Plus className="size-4 shrink-0 text-gold" />
+              <Select
+                aria-label="Incluir procedimento"
+                data-testid="ap-extra-add"
+                value=""
+                onChange={(e) => {
+                  const s = services.find((x) => x.id === e.target.value);
+                  if (s) changeExtras([...extraIds, s.id], s.price_cents);
+                }}
+              >
+                <option value="">Incluir procedimento…</option>
+                {services
+                  .filter((s) => s.id !== v.serviceId && !extraIds.includes(s.id) && s.status === "active")
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} — {formatMoney(s.price_cents)} · {formatDuration(s.duration_minutes)}
+                    </option>
+                  ))}
+              </Select>
+            </div>
+            {extraServices.length ? (
+              <p className="mt-3 flex items-center gap-1.5 text-[13px] text-ink/80" data-testid="ap-extras-total">
+                <Clock className="size-3.5 text-gold" /> Tempo total: <b>{formatDuration(totalMinutes)}</b> · Soma dos procedimentos:{" "}
+                <b>{formatMoney((service?.price_cents ?? 0) + extrasPrice)}</b>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         {professionals.length > 1 ? (
           <Field label="Profissional" htmlFor="ap-prof">
@@ -347,9 +426,9 @@ export function AppointmentForm({
         </Field>
         {service ? (
           <div className="rounded-2xl bg-ivory p-4 text-sm">
-            <p className="font-medium">{service.name}</p>
+            <p className="font-medium">{[service.name, ...extraServices.map((x) => x.name)].join(" + ")}</p>
             <p className="text-muted">
-              {formatDuration(service.duration_minutes)}
+              {formatDuration(totalMinutes)}
               {service.prep_minutes ? ` · ${service.prep_minutes} min de preparação` : ""}
               {service.buffer_after_minutes ? ` · ${service.buffer_after_minutes} min após` : ""}
             </p>

@@ -61,6 +61,7 @@ export default async function AppointmentPage({ params, searchParams }: { params
           initial={{
             id: a.id,
             serviceId: a.service_id ?? "",
+            extraServiceIds: (a.extras ?? []).map((e) => e.service_id).filter(Boolean),
             client: a.client,
             professionalId: a.professional_id,
             date: toLocalDateKey(a.starts_at, tz),

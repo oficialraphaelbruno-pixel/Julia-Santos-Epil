@@ -26,6 +26,8 @@ const appointmentSchema = z.object({
   notes: z.string().trim().max(1000).optional().default(""),
   allowOutsideHours: z.boolean().optional().default(false),
   couponCode: z.string().trim().max(30).optional().default(""),
+  /** Procedimentos adicionais (além do principal), na ordem. */
+  extraServiceIds: z.array(z.uuid()).max(9).optional().default([]),
 });
 export type AppointmentInput = z.input<typeof appointmentSchema>;
 
@@ -49,7 +51,7 @@ export async function saveAppointmentAction(input: AppointmentInput): Promise<Ac
       const { data: prev } = await ctx.supabase.from("appointments").select("starts_at, status").eq("id", v.id).maybeSingle();
       previous = prev;
     }
-    const { data, error } = await ctx.supabase.rpc("admin_save_appointment_v2", {
+    const { data, error } = await ctx.supabase.rpc("admin_save_appointment_v3", {
       p_business_id: ctx.business.id,
       p_appointment_id: v.id ?? null,
       p_service_id: v.serviceId,
@@ -61,6 +63,7 @@ export async function saveAppointmentAction(input: AppointmentInput): Promise<Ac
       p_notes: v.notes,
       p_allow_outside_hours: v.allowOutsideHours,
       p_coupon_code: v.couponCode,
+      p_extra_service_ids: v.extraServiceIds.filter((x) => x !== v.serviceId),
     });
     if (error) {
       // No painel, quem já usou o cupom é a cliente (não a Julia).
@@ -105,23 +108,19 @@ export async function setAppointmentStatusAction(id: string, status: z.infer<typ
   }
 }
 
-export async function adminSlotsAction(serviceId: string, date: string, excludeId?: string | null): Promise<string[]> {
+export async function adminSlotsAction(serviceId: string, date: string, excludeId?: string | null, extraServiceIds: string[] = []): Promise<string[]> {
   const ctx = await assertAdmin();
   if (!z.uuid().safeParse(serviceId).success || !dateKeySchema.safeParse(date).success) return [];
+  const extras = z.array(z.uuid()).max(9).safeParse(extraServiceIds);
+  if (!extras.success) return [];
   const exclude = excludeId && z.uuid().safeParse(excludeId).success ? excludeId : null;
-  // Ao editar um agendamento com serviços extras (oferta), os horários consideram a duração total.
-  let extraMinutes = 0;
-  if (exclude) {
-    const { data: appt } = await ctx.supabase.from("appointments").select("service_id, extras").eq("id", exclude).maybeSingle();
-    if (appt?.service_id === serviceId && Array.isArray(appt.extras)) {
-      extraMinutes = (appt.extras as { duration_minutes: number }[]).reduce((t, e) => t + (e.duration_minutes ?? 0), 0);
-    }
-  }
-  const { data } = await ctx.supabase.rpc("get_available_slots_v2", {
+  // Os horários consideram todos os procedimentos do agendamento (principal + adicionais).
+  const ids = [serviceId, ...extras.data.filter((x, i, a) => x !== serviceId && a.indexOf(x) === i)].slice(0, 5);
+  const { data } = await ctx.supabase.rpc("get_available_slots_v3", {
     p_business_id: ctx.business.id,
-    p_service_id: serviceId,
+    p_service_ids: ids,
     p_day: date,
-    p_extra_minutes: extraMinutes,
+    p_extra_minutes: 0,
     p_exclude_appointment_id: exclude,
     p_online: false,
   });
