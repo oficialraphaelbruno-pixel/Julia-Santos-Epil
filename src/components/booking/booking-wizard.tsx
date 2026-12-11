@@ -44,6 +44,8 @@ import { googleCalendarTemplateLink } from "@/lib/ics";
 import { eventLocation } from "@/lib/address";
 import { whatsappLink } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
 import type { PublicBusiness, PublicOffer, PublicService, PublicSettings, ReferralInfo } from "@/lib/public-data";
 import type { Category } from "@/lib/types";
 
@@ -93,6 +95,9 @@ export function BookingWizard(props: Props) {
   const [result, setResult] = useState<BookingCreated | null>(null);
   const [pending, startTransition] = useTransition();
   const [termsOk, setTermsOk] = useState(false);
+  // Atendimento exclusivo para mulheres (regra lida dos Termos de Uso do painel).
+  const womenOnly = useMemo(() => womenOnlyParagraph(business.terms_of_use), [business.terms_of_use]);
+  const [womenOnlyOpen, setWomenOnlyOpen] = useState(false);
   const [privacyOk, setPrivacyOk] = useState(false);
   const depositRequired = Boolean(settings.deposit_enabled);
   const linkCoupon = props.linkCoupon ?? null;
@@ -215,6 +220,11 @@ export function BookingWizard(props: Props) {
         return;
       }
       if (!res.ok) {
+        if (res.fieldErrors?._code === "SO_MULHERES") {
+          if (womenOnly) setWomenOnlyOpen(true);
+          else setNotice(res.error);
+          return;
+        }
         if (res.fieldErrors?._code === "CUPOM") {
           setCoupon(null);
           setCouponError(res.error);
@@ -609,6 +619,10 @@ export function BookingWizard(props: Props) {
             noValidate
             onSubmit={form.handleSubmit(async (values) => {
               setNotice(null);
+              if (womenOnly && looksMaleName(values.fullName)) {
+                setWomenOnlyOpen(true);
+                return;
+              }
               setStep(4);
               setRefPreview(null);
               void previewReferralAction(business.slug, serviceIds, values.phone, values.email ?? "", props.referral?.code).then(setRefPreview);
@@ -862,6 +876,37 @@ export function BookingWizard(props: Props) {
           </div>
         </section>
       ) : null}
+      <Dialog open={womenOnlyOpen} onOpenChange={setWomenOnlyOpen}>
+        <DialogContent title="Atendimento exclusivo para mulheres" data-testid="women-only-dialog">
+          <div className="space-y-4 px-6 py-5 text-[15px] leading-relaxed text-ink/85">
+            <p data-testid="women-only-text">{womenOnly}</p>
+            <p className="text-[13.5px] text-muted">
+              Por isso não é possível concluir este agendamento pelo site. Leia os{" "}
+              <Link href="/termos" target="_blank" className="font-medium text-gold-dark underline underline-offset-2">
+                Termos de Uso
+              </Link>{" "}
+              completos.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button type="button" className="sm:flex-1" onClick={() => setWomenOnlyOpen(false)} data-testid="women-only-ok">
+                Entendi
+              </Button>
+              {business.whatsapp_phone ? (
+                <Button asChild variant="outline" className="sm:flex-1">
+                  <a
+                    href={whatsappLink(business.whatsapp_phone, "Olá! Sou mulher e não consegui concluir meu agendamento pelo site. Pode me ajudar? 💛")}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="women-only-whatsapp"
+                  >
+                    <WhatsAppIcon /> Sou mulher: falar com o studio
+                  </a>
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

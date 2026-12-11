@@ -19,6 +19,7 @@ import { getDepositCheckoutUrl } from "@/lib/infinitepay";
 import { clientReferralLink, getPublicBookingData, getReferralProgram, resolveOffers } from "@/lib/public-data";
 import { cleanReferralCode, discountText } from "@/lib/coupon-code";
 import { SITE_URL } from "@/lib/env";
+import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
 
 export interface Slot {
   start: string;
@@ -182,6 +183,10 @@ export async function createBookingAction(input: {
   const business = await getPublicBusiness(base.data.slug);
   if (!business) return { ok: false, error: "Empresa não encontrada." };
   const { settings } = await getPublicBookingData(business.id);
+  // Atendimento exclusivo para mulheres (regra dos Termos de Uso).
+  if (womenOnlyParagraph(business.terms_of_use) && looksMaleName(parsed.data.fullName)) {
+    return { ok: false, error: "O atendimento do studio é exclusivo para mulheres. Em caso de dúvida, fale com o studio pelo WhatsApp.", fieldErrors: { _code: "SO_MULHERES" } };
+  }
   if (!parsed.data.terms) {
     return { ok: false, error: "É necessário aceitar os Termos de Uso e a política de cancelamento.", fieldErrors: { terms: "Aceite os termos para continuar" } };
   }
