@@ -15,7 +15,7 @@ export async function getProfessionals(ctx: AdminContext) {
 export async function getCouponOptions(ctx: AdminContext, keepCode?: string | null): Promise<CouponOption[]> {
   const { data } = await ctx.supabase
     .from("coupons")
-    .select("code, description, discount_type, discount_value, service_ids, active, valid_from, valid_until")
+    .select("code, description, discount_type, discount_value, service_ids, active, valid_from, valid_until, bonus_condition, bonus_discount_value, bonus_min_services")
     .eq("business_id", ctx.business.id)
     .order("code");
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: ctx.business.timezone }).format(new Date());
@@ -25,12 +25,15 @@ export async function getCouponOptions(ctx: AdminContext, keepCode?: string | nu
         c.code === keepCode ||
         (c.active && (!c.valid_from || c.valid_from <= today) && (!c.valid_until || c.valid_until >= today)),
     )
-    .map(({ code, description, discount_type, discount_value, service_ids, active }) => ({
+    .map(({ code, description, discount_type, discount_value, service_ids, active, bonus_condition, bonus_discount_value, bonus_min_services }) => ({
       code,
       description,
       discount_type,
       discount_value,
       service_ids,
       active,
+      bonus_condition: bonus_condition ?? null,
+      bonus_discount_value: bonus_discount_value ?? null,
+      bonus_min_services: bonus_min_services ?? null,
     }));
 }

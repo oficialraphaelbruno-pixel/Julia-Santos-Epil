@@ -27,6 +27,10 @@ const couponSchema = z
     validUntil: optionalDate,
     serviceIds: z.array(z.uuid()).optional().default([]),
     active: z.boolean(),
+    // Desconto maior em pacote (opcional)
+    bonusCondition: z.enum(["", "combo_mais_avulso", "min_procedimentos"]).optional().default(""),
+    bonusValue: z.string().trim().optional().default(""),
+    bonusMinServices: z.coerce.number().int().min(2).max(10).optional().default(2),
   })
   .superRefine((v, ctx) => {
     if (v.validFrom && v.validUntil && v.validUntil < v.validFrom) ctx.addIssue({ code: "custom", path: ["validUntil"], message: "Deve ser depois do início" });
@@ -47,6 +51,13 @@ export async function saveCouponAction(input: CouponInput): Promise<ActionResult
       value = parseMoneyToCents(v.discountValue);
       if (!value) return { ok: false, error: "Valor de desconto inválido.", fieldErrors: { discountValue: "Valor inválido" } };
     }
+    let bonusValue: number | null = null;
+    if (v.bonusCondition) {
+      bonusValue = v.discountType === "percent" ? Number(v.bonusValue.replace(",", ".")) : parseMoneyToCents(v.bonusValue);
+      const okNumber = v.discountType === "percent" ? Number.isInteger(bonusValue) && bonusValue! >= 1 && bonusValue! <= 100 : Boolean(bonusValue);
+      if (!okNumber) return { ok: false, error: "Informe o desconto maior do pacote.", fieldErrors: { bonusValue: "Valor inválido" } };
+      if (bonusValue! <= value!) return { ok: false, error: "O desconto do pacote precisa ser maior que o desconto normal.", fieldErrors: { bonusValue: "Precisa ser maior" } };
+    }
     const row = {
       business_id: ctx.business.id,
       code: v.code,
@@ -60,6 +71,9 @@ export async function saveCouponAction(input: CouponInput): Promise<ActionResult
       valid_until: v.validUntil || null,
       service_ids: v.serviceIds.length ? v.serviceIds : null,
       active: v.active,
+      bonus_condition: v.bonusCondition || null,
+      bonus_discount_value: v.bonusCondition ? bonusValue : null,
+      bonus_min_services: v.bonusCondition === "min_procedimentos" ? v.bonusMinServices : null,
     };
     const { error } = v.id
       ? await ctx.supabase.from("coupons").update(row).eq("id", v.id).eq("business_id", ctx.business.id)

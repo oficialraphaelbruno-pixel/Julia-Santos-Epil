@@ -1,4 +1,5 @@
 import "server-only";
+import { couponLabel, type CouponBonusFields } from "@/lib/coupon-bonus";
 import { cache } from "react";
 import { createServiceClient } from "@/lib/supabase/admin";
 import type { Business, BookingSettings, Category, Service } from "@/lib/types";
@@ -150,7 +151,7 @@ export async function getLinkCoupon(businessId: string, timezone: string, code: 
   const db = createServiceClient();
   const { data: c } = await db
     .from("coupons")
-    .select("id, code, discount_type, discount_value, max_uses, valid_from, valid_until, service_ids, active")
+    .select("id, code, discount_type, discount_value, max_uses, valid_from, valid_until, service_ids, active, bonus_condition, bonus_discount_value, bonus_min_services")
     .eq("business_id", businessId)
     .eq("code", code)
     .maybeSingle();
@@ -165,10 +166,9 @@ export async function getLinkCoupon(businessId: string, timezone: string, code: 
       .neq("status", "cancelled");
     if ((count ?? 0) >= c.max_uses) return null;
   }
-  const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   return {
     code: c.code,
-    label: c.discount_type === "percent" ? `${c.discount_value}% de desconto` : `${money(c.discount_value)} de desconto`,
+    label: couponLabel(c as CouponBonusFields),
     serviceIds: c.service_ids?.length ? (c.service_ids as string[]) : null,
   };
 }

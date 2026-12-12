@@ -196,4 +196,7 @@ export interface CouponOption {
   discount_value: number;
   service_ids: string[] | null;
   active: boolean;
+  bonus_condition?: "combo_mais_avulso" | "min_procedimentos" | null;
+  bonus_discount_value?: number | null;
+  bonus_min_services?: number | null;
 }

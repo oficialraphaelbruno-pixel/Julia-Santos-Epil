@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty";
 import { Field, Input, Select } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { centsToInput, formatDateKey, formatMoney } from "@/lib/format";
+import { couponLabel, type BonusCondition } from "@/lib/coupon-bonus";
 
 export interface CouponRow {
   id: string;
@@ -26,12 +27,15 @@ export interface CouponRow {
   valid_until: string | null;
   service_ids: string[] | null;
   active: boolean;
+  bonus_condition: BonusCondition | null;
+  bonus_discount_value: number | null;
+  bonus_min_services: number | null;
   uses: number;
   discount_total_cents: number;
 }
 
-function discountLabel(c: Pick<CouponRow, "discount_type" | "discount_value">) {
-  return c.discount_type === "percent" ? `${c.discount_value}% de desconto` : `${formatMoney(c.discount_value)} de desconto`;
+function discountLabel(c: Pick<CouponRow, "discount_type" | "discount_value" | "bonus_condition" | "bonus_discount_value" | "bonus_min_services">) {
+  return couponLabel(c);
 }
 
 export function CouponsManager({
@@ -208,6 +212,13 @@ function CouponForm({ coupon, services, onDone }: { coupon: CouponRow | null; se
     validUntil: coupon?.valid_until ?? "",
     serviceIds: coupon?.service_ids ?? [],
     active: coupon?.active ?? true,
+    bonusCondition: coupon?.bonus_condition ?? "",
+    bonusValue: coupon?.bonus_discount_value
+      ? coupon.discount_type === "percent"
+        ? String(coupon.bonus_discount_value)
+        : centsToInput(coupon.bonus_discount_value)
+      : "",
+    bonusMinServices: coupon?.bonus_min_services ?? 3,
   });
   const [limitServices, setLimitServices] = useState(Boolean(coupon?.service_ids?.length));
 
@@ -276,6 +287,62 @@ function CouponForm({ coupon, services, onDone }: { coupon: CouponRow | null; se
                 {s.name}
               </label>
             ))}
+          </div>
+        ) : null}
+      </div>
+      <div className="space-y-3 rounded-2xl border border-champagne/60 bg-white p-4 text-sm" data-testid="cupom-pacote">
+        <label className="flex items-center justify-between gap-4">
+          <span>
+            <span className="block font-medium text-ink">Desconto maior em pacote</span>
+            <span className="block text-[12.5px] text-muted">Ex.: 10% normal e 15% quando a cliente fecha um combo + outro procedimento.</span>
+          </span>
+          <Switch
+            checked={Boolean(v.bonusCondition)}
+            onCheckedChange={(c) => setV({ ...v, bonusCondition: c ? "combo_mais_avulso" : "", bonusValue: c ? v.bonusValue : "" })}
+            data-testid="cupom-pacote-switch"
+          />
+        </label>
+        {v.bonusCondition ? (
+          <div className="grid grid-cols-2 gap-3 border-t border-line pt-3">
+            <Field label="Quando vale" htmlFor="cp-bonus-cond">
+              <Select
+                id="cp-bonus-cond"
+                value={v.bonusCondition}
+                onChange={(e) => setV({ ...v, bonusCondition: e.target.value as "combo_mais_avulso" | "min_procedimentos" })}
+              >
+                <option value="combo_mais_avulso">Combo + outro procedimento</option>
+                <option value="min_procedimentos">A partir de X procedimentos</option>
+              </Select>
+            </Field>
+            <Field
+              label={v.discountType === "percent" ? "Desconto do pacote (%) *" : "Desconto do pacote (R$) *"}
+              htmlFor="cp-bonus-value"
+              error={errors.bonusValue}
+            >
+              <Input
+                id="cp-bonus-value"
+                inputMode="decimal"
+                value={v.bonusValue}
+                onChange={(e) => setV({ ...v, bonusValue: e.target.value })}
+                placeholder={v.discountType === "percent" ? "15" : "30,00"}
+              />
+            </Field>
+            {v.bonusCondition === "min_procedimentos" ? (
+              <Field label="Quantidade mínima de procedimentos" htmlFor="cp-bonus-min">
+                <Input
+                  id="cp-bonus-min"
+                  type="number"
+                  min={2}
+                  max={10}
+                  value={v.bonusMinServices as number}
+                  onChange={(e) => setV({ ...v, bonusMinServices: Number(e.target.value) || 2 })}
+                />
+              </Field>
+            ) : null}
+            <p className="col-span-2 text-[12.5px] text-muted">
+              O sistema confere sozinho os procedimentos escolhidos e aplica o desconto maior quando a condição for atendida (no site e no
+              agendamento manual).
+            </p>
           </div>
         ) : null}
       </div>

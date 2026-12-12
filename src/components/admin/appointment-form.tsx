@@ -15,6 +15,7 @@ import { formatPhone } from "@/lib/phone";
 import { STATUS_LABEL, type AppointmentStatus } from "@/lib/constants";
 import type { CouponOption, Professional, Service } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { couponLabel as bonusLabel, couponValueFor } from "@/lib/coupon-bonus";
 
 interface ClientLite {
   id: string;
@@ -41,14 +42,14 @@ export interface AppointmentFormValues {
   originalPrice?: string;
 }
 
-function couponDiscount(c: CouponOption, baseCents: number) {
-  const d = c.discount_type === "percent" ? Math.round((baseCents * c.discount_value) / 100) : c.discount_value;
+function couponDiscount(c: CouponOption, baseCents: number, services: { is_combo: boolean }[] = []) {
+  const value = couponValueFor(c, services);
+  const d = c.discount_type === "percent" ? Math.round((baseCents * value) / 100) : value;
   return Math.max(0, Math.min(d, baseCents));
 }
 
 function couponLabel(c: CouponOption) {
-  const off = c.discount_type === "percent" ? `${c.discount_value}% de desconto` : `${formatMoney(c.discount_value)} de desconto`;
-  return `${c.code} — ${off}${c.description ? ` · ${c.description}` : ""}`;
+  return `${c.code} — ${bonusLabel(c)}${c.description ? ` · ${c.description}` : ""}`;
 }
 
 export function AppointmentForm({
@@ -409,8 +410,8 @@ export function AppointmentForm({
               <div className="flex items-start gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-testid="admin-coupon-preview">
                 <TicketPercent className="mt-0.5 size-4 shrink-0" />
                 <span>
-                  {formatMoney(baseCents)} − {formatMoney(couponDiscount(coupon, baseCents))} ({coupon.code}) ={" "}
-                  <strong>{formatMoney(baseCents - couponDiscount(coupon, baseCents))}</strong>
+                  {formatMoney(baseCents)} − {formatMoney(couponDiscount(coupon, baseCents, [service, ...extraServices].filter((x): x is Service => !!x)))} ({coupon.code}) ={" "}
+                  <strong>{formatMoney(baseCents - couponDiscount(coupon, baseCents, [service, ...extraServices].filter((x): x is Service => !!x)))}</strong>
                 </span>
               </div>
             ) : null}
