@@ -17,6 +17,8 @@ export interface DepositInfo {
   instructions: string | null;
   /** Link da InfinitePay (Pix ou cartão, confirmação automática), quando ligado no painel. */
   checkoutUrl?: string | null;
+  /** true = o link da InfinitePay aceita Pix (chave cadastrada lá). false = só cartão. */
+  checkoutPix?: boolean;
   /** true = a cliente escolheu pagar o valor completo (não só o sinal). */
   full?: boolean;
 }

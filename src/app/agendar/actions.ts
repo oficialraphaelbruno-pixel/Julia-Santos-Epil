@@ -15,7 +15,7 @@ import { clientBookingSchema, dateKeySchema, slugSchema } from "@/lib/schemas";
 import type { ActionResult } from "@/lib/action";
 import { zodFieldErrors } from "@/lib/action";
 import { buildDepositInfo, type DepositInfo } from "@/lib/pix-server";
-import { getDepositCheckoutUrl } from "@/lib/infinitepay";
+import { getDepositCheckout } from "@/lib/infinitepay";
 import { clientReferralLink, getPublicBookingData, getReferralProgram, resolveOffers } from "@/lib/public-data";
 import { cleanReferralCode, discountText } from "@/lib/coupon-code";
 import { SITE_URL } from "@/lib/env";
@@ -302,7 +302,7 @@ export async function createBookingAction(input: {
           full: Boolean(saved.deposit_full),
         })
       : null;
-  if (deposit) deposit.checkoutUrl = await getDepositCheckoutUrl(row.appointment_id);
+  if (deposit) Object.assign(deposit, await getDepositCheckout(row.appointment_id));
   // Link de indicação da própria cliente (para indicar amigas)
   let referral: BookingCreated["referral"] = null;
   if (saved?.client_id) {

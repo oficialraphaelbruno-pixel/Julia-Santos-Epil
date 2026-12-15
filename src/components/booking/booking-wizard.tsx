@@ -893,7 +893,9 @@ export function BookingWizard(props: Props) {
                 </div>
                 <p className="mt-1.5 text-[13px] leading-relaxed text-ink/70">
                   {settings.deposit_provider === "infinitepay"
-                    ? `Após confirmar, você paga ${allowFull && payFull ? "o valor" : "o sinal"} por Pix ou cartão e o horário é confirmado na hora.`
+                    ? settings.infinitepay_pix
+                      ? `Após confirmar, você paga ${allowFull && payFull ? "o valor" : "o sinal"} por Pix ou cartão e o horário é confirmado na hora.`
+                      : `Após confirmar, você paga ${allowFull && payFull ? "o valor" : "o sinal"} por Pix (QR Code ou copia e cola) ou no cartão. No cartão, o horário é confirmado na hora; no Pix, assim que o studio conferir o pagamento.`
                     : "Após confirmar, você verá o Pix para pagamento."}{" "}
                   O horário fica reservado por até {settings.deposit_deadline_hours}h aguardando o pagamento.
                   {allowFull && payFull ? "" : ` O restante (${formatMoney(finalPrice - depositPreview)}) é pago no atendimento.`}

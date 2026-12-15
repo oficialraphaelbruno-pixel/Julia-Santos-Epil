@@ -54,13 +54,14 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
       pixCity: settings.pix_city ?? "",
       depositInstructions: settings.deposit_instructions ?? "",
       infinitepayEnabled: settings.deposit_provider === "infinitepay",
+      infinitepayPix: settings.infinitepay_pix ?? false,
       allowFullPayment: settings.allow_full_payment ?? false,
       requireAnamnese: settings.require_anamnese ?? false,
       infinitepayHandle: settings.infinitepay_handle ?? "",
     },
   });
   const fixedSlot = form.watch("fixedSlot");
-  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled" | "infinitepayEnabled" | "allowFullPayment" | "requireAnamnese") => (
+  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled" | "infinitepayEnabled" | "infinitepayPix" | "allowFullPayment" | "requireAnamnese") => (
     <Controller control={form.control} name={name} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!canEdit} />} />
   );
 
@@ -224,6 +225,12 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
           >
             <Input id="bs-ip" placeholder="caroline-julia-79y" disabled={!canEdit} {...form.register("infinitepayHandle")} />
           </Field>
+          <Toggle
+            title="Pix pela InfinitePay ativo"
+            description="Ligue só depois de cadastrar uma chave Pix no app InfinitePay (Pix → Minhas chaves). Desligado: o link da InfinitePay fica só para cartão e o Pix aparece direto na chave acima, com QR Code e copia e cola."
+          >
+            {sw("infinitepayPix")}
+          </Toggle>
           {canEdit ? <InfinitePayTest getHandle={() => form.getValues("infinitepayHandle") ?? ""} /> : null}
         </div>
       </div>

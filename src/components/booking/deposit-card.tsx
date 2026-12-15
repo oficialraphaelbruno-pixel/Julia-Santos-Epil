@@ -29,6 +29,38 @@ export function DepositCard({
   const full = Boolean(deposit.full);
   const what = full ? "o pagamento" : "o sinal";
   const keyLabel = PIX_KEY_TYPE_LABEL[deposit.keyType ?? ""] ?? "chave";
+  // Link da InfinitePay sem Pix ativo (sem chave cadastrada lá): Pix direto na chave aberto + cartão pelo link.
+  const cardOnly = Boolean(deposit.checkoutUrl) && !deposit.checkoutPix;
+  const checkout = deposit.checkoutUrl ? (
+    <div className={cardOnly ? "mt-6 border-t border-line/70 pt-5" : "mt-5"} data-testid="deposit-checkout">
+      {cardOnly ? <p className="mb-2 text-sm font-semibold text-ink">Prefere pagar no cartão?</p> : null}
+      <Button asChild size="lg" className="w-full" variant={cardOnly ? "outline" : undefined}>
+        <a href={deposit.checkoutUrl} data-testid="pay-deposit-link">
+          <CreditCard />{" "}
+          {cardOnly
+            ? full
+              ? "Pagar com cartão"
+              : "Pagar sinal com cartão"
+            : full
+              ? "Pagar agora (Pix ou cartão)"
+              : "Pagar sinal agora (Pix ou cartão)"}
+        </a>
+      </Button>
+      <p className="mt-2 flex items-start justify-center gap-1.5 text-center text-[12.5px] text-muted">
+        <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-600" /> Pagamento seguro pela InfinitePay. Seu horário é confirmado
+        automaticamente, sem precisar enviar comprovante.
+      </p>
+      <p className="mt-2 rounded-lg bg-cream px-3 py-2 text-center text-[12.5px] text-muted" data-testid="deposit-fee-note">
+        {cardOnly ? null : (
+          <>
+            <b className="text-ink">Pix:</b> você paga exatamente o valor {full ? "do procedimento" : "do sinal"}.{" "}
+          </>
+        )}
+        <b className="text-ink">Cartão</b> (à vista ou parcelado): a taxa da InfinitePay é acrescentada e fica por conta da cliente. O valor
+        final aparece na tela de pagamento antes de você confirmar.
+      </p>
+    </div>
+  ) : null;
   return (
     <div className="rounded-3xl border-2 border-champagne/70 bg-white p-6 text-left shadow-soft" data-testid="deposit-card">
       <div className="flex items-start justify-between gap-4">
@@ -52,26 +84,9 @@ export function DepositCard({
         </p>
       ) : null}
 
-      {deposit.checkoutUrl ? (
-        <div className="mt-5" data-testid="deposit-checkout">
-          <Button asChild size="lg" className="w-full">
-            <a href={deposit.checkoutUrl} data-testid="pay-deposit-link">
-              <CreditCard /> {full ? "Pagar agora (Pix ou cartão)" : "Pagar sinal agora (Pix ou cartão)"}
-            </a>
-          </Button>
-          <p className="mt-2 flex items-start justify-center gap-1.5 text-center text-[12.5px] text-muted">
-            <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-emerald-600" /> Pagamento seguro pela InfinitePay. Seu horário é confirmado
-            automaticamente, sem precisar enviar comprovante.
-          </p>
-          <p className="mt-2 rounded-lg bg-cream px-3 py-2 text-center text-[12.5px] text-muted" data-testid="deposit-fee-note">
-            <b className="text-ink">Pix:</b> você paga exatamente o valor {full ? "do procedimento" : "do sinal"}. <b className="text-ink">Cartão</b> (à vista ou
-            parcelado): a taxa da InfinitePay é acrescentada e fica por conta da cliente. O valor final aparece na tela de pagamento antes de
-            você confirmar.
-          </p>
-        </div>
-      ) : null}
+      {deposit.checkoutUrl && !cardOnly ? checkout : null}
 
-      <ManualPix collapsed={!!deposit.checkoutUrl}>
+      <ManualPix collapsed={!!deposit.checkoutUrl && !cardOnly} titled={cardOnly}>
       <div className="mt-5 rounded-2xl bg-ivory p-4" data-testid="deposit-steps">
         <p className="mb-2 text-sm font-semibold text-ink">{full ? "Como pagar" : "Como pagar o sinal"}</p>
         <ol className="list-decimal space-y-1.5 pl-5 text-[13.5px] leading-relaxed text-ink/80">
@@ -173,12 +188,23 @@ export function DepositCard({
         </Button>
       ) : null}
       </ManualPix>
+      {cardOnly ? checkout : null}
     </div>
   );
 }
 
 /** Com a InfinitePay ligada, o Pix manual fica recolhido como alternativa. */
-function ManualPix({ collapsed, children }: { collapsed: boolean; children: React.ReactNode }) {
+function ManualPix({ collapsed, titled = false, children }: { collapsed: boolean; titled?: boolean; children: React.ReactNode }) {
+  if (titled) {
+    return (
+      <div data-testid="pix-direto">
+        <p className="mt-5 flex items-center gap-2 text-sm font-semibold text-ink">
+          <QrCode className="size-4 text-gold" /> Pagar com Pix (sem taxa)
+        </p>
+        {children}
+      </div>
+    );
+  }
   if (!collapsed) return <>{children}</>;
   return (
     <details className="mt-5 rounded-2xl border border-line/70 px-4 py-3" data-testid="manual-pix">

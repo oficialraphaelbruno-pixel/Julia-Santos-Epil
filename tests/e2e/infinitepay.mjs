@@ -109,13 +109,30 @@ await step("I1", "Painel: liga a InfinitePay com a InfiniteTag", async () => {
   const box = p.getByTestId("infinitepay-settings");
   await box.waitFor();
   await p.fill("#bs-ip", "$caroline-julia-79y");
-  const sw = box.getByRole("switch");
+  const sw = box.getByRole("switch").first();
   if ((await sw.getAttribute("aria-checked")) !== "true") await sw.click();
   await p.getByRole("button", { name: /Salvar/ }).last().click();
   await p.getByText("Configurações salvas.").first().waitFor({ timeout: 10000 });
   const row = sql(`select deposit_provider || ' ' || infinitepay_handle from booking_settings where business_id='${biz}'`);
   if (row !== "infinitepay caroline-julia-79y") throw new Error(row);
+  sql(`update booking_settings set infinitepay_pix=true where business_id='${biz}'`);
   return row;
+});
+
+const a0 = newAppt(20);
+await step("I1b", "Sem chave Pix na InfinitePay: Pix direto aberto (QR + copia e cola) e link só para cartão", async () => {
+  sql(`update booking_settings set infinitepay_pix=false where business_id='${biz}'`);
+  await p.goto(`${BASE}/agendamento/${a0.token}`);
+  await p.getByTestId("pix-direto").waitFor();
+  if (await p.getByTestId("manual-pix").count()) throw new Error("Pix direto ainda escondido");
+  if (!(await p.getByTestId("pix-payload").isVisible())) throw new Error("copia e cola não visível");
+  const label = (await p.getByTestId("pay-deposit-link").innerText()).trim();
+  if (!/Pagar sinal com cartão/.test(label)) throw new Error(label);
+  const note = await p.getByTestId("deposit-fee-note").innerText();
+  if (/Pix:/.test(note)) throw new Error(note);
+  await p.getByTestId("deposit-card").screenshot({ path: "tests/e2e/screenshots/sinal-pix-direto-cartao.png" });
+  sql(`update booking_settings set infinitepay_pix=true where business_id='${biz}'`);
+  return `botão: "${label}" · Pix direto aberto`;
 });
 
 const a1 = newAppt(21);

@@ -6,7 +6,7 @@ import { getPublicBookingData, getPublicBusiness } from "@/lib/public-data";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { normalizeBrazilPhone } from "@/lib/phone";
 import { buildDepositInfo, type DepositInfo } from "@/lib/pix-server";
-import { getDepositCheckoutUrl } from "@/lib/infinitepay";
+import { getDepositCheckout } from "@/lib/infinitepay";
 import { slugSchema } from "@/lib/schemas";
 import type { ActionResult } from "@/lib/action";
 import type { AppointmentStatus } from "@/lib/constants";
@@ -95,7 +95,7 @@ export async function lookupBookingsAction(slug: string, contact: string, fullNa
             full: Boolean(a.deposit_full),
           })
         : null;
-    if (deposit) deposit.checkoutUrl = await getDepositCheckoutUrl(a.id);
+    if (deposit) Object.assign(deposit, await getDepositCheckout(a.id));
     result.push({
       reference: a.reference_code,
       serviceName: a.service_name,

@@ -51,6 +51,7 @@ const bookingSchema = z.object({
   pixCity: text(40),
   depositInstructions: text(1000),
   infinitepayEnabled: z.boolean().default(false),
+  infinitepayPix: z.boolean().default(false),
   allowFullPayment: z.boolean().default(false),
   requireAnamnese: z.boolean().default(false),
   infinitepayHandle: z.string().trim().max(61).optional().default(""),
@@ -80,6 +81,7 @@ export async function saveBookingSettingsAction(input: BookingSettingsInput): Pr
       .update({
         deposit_provider: v.infinitepayEnabled ? "infinitepay" : "pix_manual",
         infinitepay_handle: handle || null,
+        infinitepay_pix: v.infinitepayEnabled && v.infinitepayPix,
         deposit_enabled: v.depositEnabled,
         allow_full_payment: v.allowFullPayment,
         require_anamnese: v.requireAnamnese,

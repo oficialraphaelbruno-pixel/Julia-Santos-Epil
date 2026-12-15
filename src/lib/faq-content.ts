@@ -68,6 +68,8 @@ export interface FaqSettings {
   reschedule_min_hours: number;
   /** "infinitepay": sinal por Pix ou cartão com confirmação automática. */
   deposit_provider?: string | null;
+  /** Pix ativo no link da InfinitePay; false = link só para cartão e Pix direto na chave. */
+  infinitepay_pix?: boolean | null;
 }
 
 export interface FaqBusiness extends AddressFields {
@@ -103,7 +105,9 @@ export function autoAnswers(business: FaqBusiness, settings: FaqSettings | null)
           : `Para garantir o seu horário, é pedido um sinal de ${settings.deposit_percent}% do valor do procedimento, pago por Pix.`,
         `Depois de agendar, o horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o pagamento do sinal.`,
         settings.deposit_provider === "infinitepay"
-          ? "O sinal faz parte do valor do atendimento. No final do agendamento aparece o botão “Pagar sinal agora”: o pagamento é feito em ambiente seguro da InfinitePay e o horário é confirmado automaticamente, sem precisar enviar comprovante."
+          ? settings.infinitepay_pix
+            ? "O sinal faz parte do valor do atendimento. No final do agendamento aparece o botão “Pagar sinal agora”: o pagamento é feito em ambiente seguro da InfinitePay e o horário é confirmado automaticamente, sem precisar enviar comprovante."
+            : "O sinal faz parte do valor do atendimento. No final do agendamento aparecem o QR Code e o Pix copia e cola (é só enviar o comprovante pelo WhatsApp) e o botão “Pagar sinal com cartão”, em ambiente seguro da InfinitePay, que confirma o horário automaticamente."
           : "O sinal faz parte do valor do atendimento. A chave Pix e os dados para pagamento aparecem no final do agendamento e no e-mail de confirmação.",
       ];
       if (settings.deposit_instructions?.trim()) parts.push(settings.deposit_instructions.trim());
@@ -209,7 +213,7 @@ export function assistantKnowledge(input: {
   if (settings) {
     lines.push("\n# Pagamento e sinal");
     if (settings.deposit_enabled) {
-      lines.push(`Sinal de ${settings.deposit_percent}% do valor do procedimento, ${settings.deposit_provider === "infinitepay" ? "por Pix ou cartão de crédito pelo botão “Pagar sinal agora” (InfinitePay, confirmação automática, sem comprovante; no Pix não há acréscimo, no cartão à vista ou parcelado a taxa da InfinitePay é acrescentada e paga pela cliente)" : "por Pix"}. O horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o sinal. O sinal faz parte do valor do atendimento.`);
+      lines.push(`Sinal de ${settings.deposit_percent}% do valor do procedimento, ${settings.deposit_provider === "infinitepay" ? settings.infinitepay_pix ? "por Pix ou cartão de crédito pelo botão “Pagar sinal agora” (InfinitePay, confirmação automática, sem comprovante; no Pix não há acréscimo, no cartão à vista ou parcelado a taxa da InfinitePay é acrescentada e paga pela cliente)" : "por Pix direto na chave abaixo (QR Code ou copia e cola, sem acréscimo; a cliente envia o comprovante pelo WhatsApp) ou por cartão de crédito pelo botão “Pagar sinal com cartão” (InfinitePay, confirmação automática; à vista ou parcelado, a taxa da InfinitePay é acrescentada e paga pela cliente)" : "por Pix"}. O horário fica reservado por até ${settings.deposit_deadline_hours}h aguardando o sinal. O sinal faz parte do valor do atendimento.`);
       if (settings.pix_key) {
         const type = PIX_KEY_TYPE_LABEL[settings.pix_key_type ?? ""] ?? "Pix";
         lines.push(`Chave Pix (${type}): ${formatPixKey(settings.pix_key, settings.pix_key_type)}`);

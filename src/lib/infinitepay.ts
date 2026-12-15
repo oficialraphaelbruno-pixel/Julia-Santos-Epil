@@ -127,6 +127,20 @@ export async function paymentCheck(opts: { handle: string; orderNsu: string; tra
  * (nesse caso o site continua mostrando o Pix manual).
  */
 export async function getDepositCheckoutUrl(appointmentId: string): Promise<string | null> {
+  return (await getDepositCheckout(appointmentId)).checkoutUrl;
+}
+
+/**
+ * Link da InfinitePay + se o Pix está ativo nele. Sem chave Pix cadastrada na conta
+ * InfinitePay, o checkout só aceita cartão: o site então mostra o Pix direto na chave.
+ */
+export async function getDepositCheckout(appointmentId: string): Promise<{ checkoutUrl: string | null; checkoutPix: boolean }> {
+  let checkoutPix = false;
+  const checkoutUrl = await createOrReuseLink(appointmentId, (pix) => (checkoutPix = pix));
+  return { checkoutUrl, checkoutPix: Boolean(checkoutUrl) && checkoutPix };
+}
+
+async function createOrReuseLink(appointmentId: string, onPix: (pix: boolean) => void): Promise<string | null> {
   try {
     const db = createServiceClient();
     const { data: a } = await db
@@ -137,9 +151,10 @@ export async function getDepositCheckoutUrl(appointmentId: string): Promise<stri
     if (!a || a.deposit_status !== "aguardando" || !(a.status === "pending" || a.status === "confirmed") || a.deposit_cents < 100) return null;
     const { data: s } = await db
       .from("booking_settings")
-      .select("deposit_provider, infinitepay_handle")
+      .select("deposit_provider, infinitepay_handle, infinitepay_pix")
       .eq("business_id", a.business_id)
       .maybeSingle();
+    onPix(Boolean(s?.infinitepay_pix));
     const handle = cleanHandle(s?.infinitepay_handle);
     if (s?.deposit_provider !== "infinitepay" || !handle) return null;
 

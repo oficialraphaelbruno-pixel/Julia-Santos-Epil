@@ -5,7 +5,7 @@ import { BookingShell } from "@/components/booking/booking-wizard";
 import { ManageBookingActions } from "@/components/booking/manage-booking";
 import { DepositCard } from "@/components/booking/deposit-card";
 import { buildDepositInfo } from "@/lib/pix-server";
-import { getDepositCheckoutUrl } from "@/lib/infinitepay";
+import { getDepositCheckout } from "@/lib/infinitepay";
 import { WhatsAppIcon } from "@/components/site/icons";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
@@ -38,7 +38,7 @@ export default async function ManageBookingPage({ params }: { params: Promise<{ 
           full: b.deposit_full,
         })
       : null;
-  if (deposit) deposit.checkoutUrl = await getDepositCheckoutUrl(b.id);
+  if (deposit) Object.assign(deposit, await getDepositCheckout(b.id));
   const waMsg = `Olá! Sobre meu agendamento ${b.reference_code} (${b.service_name}, ${formatDate(b.starts_at, tz)} às ${formatTime(b.starts_at, tz)}):`;
 
   return (
