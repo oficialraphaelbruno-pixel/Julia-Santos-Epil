@@ -52,6 +52,7 @@ const bookingSchema = z.object({
   depositInstructions: text(1000),
   infinitepayEnabled: z.boolean().default(false),
   allowFullPayment: z.boolean().default(false),
+  requireAnamnese: z.boolean().default(false),
   infinitepayHandle: z.string().trim().max(61).optional().default(""),
 });
 export type BookingSettingsInput = z.input<typeof bookingSchema>;
@@ -81,6 +82,7 @@ export async function saveBookingSettingsAction(input: BookingSettingsInput): Pr
         infinitepay_handle: handle || null,
         deposit_enabled: v.depositEnabled,
         allow_full_payment: v.allowFullPayment,
+        require_anamnese: v.requireAnamnese,
         deposit_percent: v.depositPercent,
         deposit_deadline_hours: v.depositDeadlineHours,
         pix_key: pixKey,

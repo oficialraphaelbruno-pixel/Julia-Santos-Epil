@@ -40,6 +40,8 @@ export async function sendEmail(opts: {
   fromName?: string;
   /** Link de descadastro (cabeçalho List-Unsubscribe: ajuda a não cair no spam). */
   unsubscribeUrl?: string;
+  /** Anexos (ex.: PDF da ficha de anamnese). */
+  attachments?: { filename: string; content: Uint8Array; contentType: string }[];
 }) {
   const t = getTransport();
   if (!t) return { ok: false as const, skipped: true, error: "E-mail não configurado" };
@@ -54,6 +56,9 @@ export async function sendEmail(opts: {
       text: opts.text,
       replyTo: opts.replyTo ?? undefined,
       ...(opts.unsubscribeUrl ? { list: { unsubscribe: opts.unsubscribeUrl } } : {}),
+      ...(opts.attachments?.length
+        ? { attachments: opts.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content), contentType: a.contentType })) }
+        : {}),
     });
     return { ok: true as const, id: info.messageId as string };
   } catch (e) {

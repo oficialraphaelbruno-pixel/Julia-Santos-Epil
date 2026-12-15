@@ -31,6 +31,7 @@ import {
   createBookingAction,
   getAvailableDaysAction,
   getAvailableSlotsAction,
+  lastAnamneseAction,
   previewCouponAction,
   previewReferralAction,
   type ReferralPreview,
@@ -46,6 +47,8 @@ import { whatsappLink } from "@/lib/whatsapp";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
+import { AnamneseForm, emptyAnamnese, type AnamneseState } from "@/components/booking/anamnese-form";
+import { anamneseSubmissionSchema, blockingAnswers } from "@/lib/anamnese";
 import type { PublicBusiness, PublicOffer, PublicService, PublicSettings, ReferralInfo } from "@/lib/public-data";
 import type { Category } from "@/lib/types";
 
@@ -98,6 +101,27 @@ export function BookingWizard(props: Props) {
   // Atendimento exclusivo para mulheres (regra lida dos Termos de Uso do painel).
   const womenOnly = useMemo(() => womenOnlyParagraph(business.terms_of_use), [business.terms_of_use]);
   const [womenOnlyOpen, setWomenOnlyOpen] = useState(false);
+  // Ficha de anamnese (quando exigida no painel).
+  const anamneseRequired = Boolean(settings.require_anamnese);
+  const [anamnese, setAnamnese] = useState<AnamneseState>(() => emptyAnamnese());
+  const [anamneseErrors, setAnamneseErrors] = useState<Record<string, string>>({});
+  const [anamnesePrefilledAt, setAnamnesePrefilledAt] = useState<string | null>(null);
+  const anamneseTouched = useRef(false);
+  const anamneseLookup = useRef("");
+
+  /** Cliente que volta: traz as respostas da última ficha para conferir/atualizar. */
+  async function loadLastAnamnese() {
+    if (!anamneseRequired || anamneseTouched.current) return;
+    const phone = form.getValues("phone");
+    const email = form.getValues("email") ?? "";
+    const key = `${phone}|${email}`;
+    if (!phone || !email || anamneseLookup.current === key) return;
+    anamneseLookup.current = key;
+    const last = await lastAnamneseAction(business.slug, phone, email);
+    if (!last || anamneseTouched.current) return;
+    setAnamnese((cur) => ({ ...cur, answers: { ...last.answers, regioes: cur.answers.regioes || last.answers.regioes || "" } as unknown as AnamneseState["answers"] }));
+    setAnamnesePrefilledAt(last.date);
+  }
   const [privacyOk, setPrivacyOk] = useState(false);
   const depositRequired = Boolean(settings.deposit_enabled);
   const linkCoupon = props.linkCoupon ?? null;
@@ -214,12 +238,20 @@ export function BookingWizard(props: Props) {
         offerIds,
         referralCode: props.referral?.code ?? null,
         payFull: allowFull && payFull,
+        anamnese: anamneseRequired
+          ? { answers: { ...anamnese.answers, regioes: anamnese.answers.regioes || selectedNames }, accepted: anamnese.accepted, signedName: anamnese.signedName }
+          : undefined,
       });
       if (res.ok && res.data) {
         setResult(res.data);
         return;
       }
       if (!res.ok) {
+        if (res.fieldErrors?._code === "ANAMNESE" || res.fieldErrors?._code === "ANAMNESE_BLOQUEIO") {
+          setNotice(res.error);
+          setStep(3);
+          return;
+        }
         if (res.fieldErrors?._code === "SO_MULHERES") {
           if (womenOnly) setWomenOnlyOpen(true);
           else setNotice(res.error);
@@ -623,6 +655,26 @@ export function BookingWizard(props: Props) {
                 setWomenOnlyOpen(true);
                 return;
               }
+              if (anamneseRequired) {
+                const answers = { ...anamnese.answers, regioes: anamnese.answers.regioes || selectedNames };
+                if (blockingAnswers(answers).length) {
+                  setNotice("Pelas respostas da ficha de anamnese, não é possível concluir o agendamento pelo site. Fale com o studio pelo WhatsApp.");
+                  document.querySelector("[data-testid='anamnese-bloqueio']")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  return;
+                }
+                const chk = anamneseSubmissionSchema.safeParse({ answers, accepted: anamnese.accepted, signedName: anamnese.signedName });
+                if (!chk.success) {
+                  const errs: Record<string, string> = {};
+                  for (const i of chk.error.issues) {
+                    const k = String(i.path[0] === "answers" ? i.path[1] : i.path[0]);
+                    errs[k] ??= i.message;
+                  }
+                  setAnamneseErrors(errs);
+                  setNotice("Confira a ficha de anamnese: responda todas as perguntas e aceite o termo de responsabilidade.");
+                  setTimeout(() => document.querySelector("[data-testid='anamnese-form'] .text-rose-600")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+                  return;
+                }
+              }
               setStep(4);
               setRefPreview(null);
               void previewReferralAction(business.slug, serviceIds, values.phone, values.email ?? "", props.referral?.code).then(setRefPreview);
@@ -651,7 +703,15 @@ export function BookingWizard(props: Props) {
               error={form.formState.errors.email?.message}
               hint="Você recebe a confirmação e o lembrete do seu horário por e-mail."
             >
-              <Input id="email" type="email" inputMode="email" autoComplete="email" aria-invalid={!!form.formState.errors.email} {...form.register("email")} />
+              <Input
+                id="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                aria-invalid={!!form.formState.errors.email}
+                {...form.register("email")}
+                onBlurCapture={() => void loadLastAnamnese()}
+              />
             </Field>
             <Field label="Observação (opcional)" htmlFor="message" error={form.formState.errors.message?.message}>
               <Textarea id="message" rows={3} placeholder="Alguma informação para o studio?" {...form.register("message")} />
@@ -668,6 +728,21 @@ export function BookingWizard(props: Props) {
                 </span>
               </label>
             </div>
+            {anamneseRequired ? (
+              <AnamneseForm
+                value={{ ...anamnese, answers: { ...anamnese.answers, regioes: anamnese.answers.regioes || selectedNames } }}
+                onChange={(v) => {
+                  anamneseTouched.current = true;
+                  setAnamnese(v);
+                  setAnamneseErrors({});
+                }}
+                errors={anamneseErrors}
+                businessName={business.name}
+                whatsapp={business.whatsapp_phone}
+                todayKey={todayKey}
+                prefilledAt={anamnesePrefilledAt}
+              />
+            ) : null}
             <Button type="submit" size="lg" className="w-full">
               Revisar agendamento
             </Button>

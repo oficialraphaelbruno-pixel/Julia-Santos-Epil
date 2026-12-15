@@ -12,6 +12,8 @@ import { nowMs } from "@/lib/format";
 import type { WhatsTemplate } from "@/lib/whatsapp";
 import { WhatsAppActions } from "@/components/admin/whatsapp-actions";
 import { PrivacyToggle } from "@/components/admin/privacy-toggle";
+import { AnamneseSummary } from "@/components/admin/anamnese-view";
+import type { AnamneseAnswers } from "@/lib/anamnese";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
@@ -83,6 +85,8 @@ export default async function AppointmentPage({ params, searchParams }: { params
     .select("id, method, amount_cents, discount_cents, paid_at, kind, fee_cents, card_channel, card_brand, installments, notes")
     .eq("appointment_id", a.id)
     .order("paid_at");
+  // Ficha de anamnese deste agendamento (dados de saúde: só a equipe vê).
+  const { data: anamnese } = await ctx.supabase.from("anamneses").select("id, answers, signed_at").eq("appointment_id", a.id).maybeSingle();
   // Link de pagamento da InfinitePay ainda aberto: o sinal confirma sozinho se a cliente pagar por ele.
   const { data: openLinks } = await ctx.supabase.from("payment_links").select("id").eq("appointment_id", a.id).eq("status", "aberto").limit(1);
   const { data: feeRates } = await ctx.supabase
@@ -301,6 +305,13 @@ export default async function AppointmentPage({ params, searchParams }: { params
         </div>
       </div>
 
+      {anamnese ? (
+        <Card className="mt-5">
+          <CardContent>
+            <AnamneseSummary id={anamnese.id} answers={anamnese.answers as AnamneseAnswers} signedAt={anamnese.signed_at} tz={tz} />
+          </CardContent>
+        </Card>
+      ) : null}
       <Card className="mt-5">
         <CardContent>
           <p className="mb-3 font-display text-lg">Histórico</p>

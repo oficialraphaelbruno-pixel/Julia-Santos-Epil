@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarOff, ChevronLeft, ChevronRight, Globe, Plus } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
+import { runDepositExpiry } from "@/lib/deposit-expiry";
 import { AgendaFilters } from "@/components/admin/agenda-filters";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
@@ -31,6 +32,7 @@ interface Row {
   service_name: string;
   source: "admin" | "online";
   deposit_status: string;
+  deposit_due_at: string | null;
   client: { full_name: string } | null;
 }
 interface BlockRow {
@@ -51,6 +53,7 @@ export default async function AgendaPage({
 }: {
   searchParams: Promise<{ view?: string; data?: string; servico?: string; profissional?: string; status?: string }>;
 }) {
+  await runDepositExpiry(); // sinais vencidos: libera os horários
   const sp = await searchParams;
   const ctx = await requireAdmin();
   const tz = ctx.business.timezone;
@@ -75,7 +78,7 @@ export default async function AgendaPage({
 
   let q = ctx.supabase
     .from("appointments")
-    .select("id, starts_at, ends_at, status, service_name, source, deposit_status, client:clients(full_name)")
+    .select("id, starts_at, ends_at, status, service_name, source, deposit_status, deposit_due_at, client:clients(full_name)")
     .eq("business_id", ctx.business.id)
     .gte("starts_at", fromIso)
     .lt("starts_at", toIso)
@@ -311,7 +314,9 @@ function AppointmentRow({ r, tz }: { r: Row; tz: string }) {
         </p>
       </div>
       {r.deposit_status === "aguardando" && r.status === "pending" ? (
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">Sinal pendente</span>
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800" data-testid="sinal-pendente-prazo">
+          Sinal pendente{r.deposit_due_at ? ` · vence ${formatDateKey(toLocalDateKey(r.deposit_due_at, tz), "dd/MM")} ${formatTime(r.deposit_due_at, tz)}` : ""}
+        </span>
       ) : null}
       <StatusBadge status={r.status} />
     </Link>

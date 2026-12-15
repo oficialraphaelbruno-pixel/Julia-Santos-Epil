@@ -45,6 +45,8 @@ export interface BookingSettings {
   occupy_round_minutes: number | null;
   /** A cliente pode escolher pagar o valor completo no agendamento online. */
   allow_full_payment: boolean;
+  /** Exige a ficha de anamnese no agendamento online. */
+  require_anamnese: boolean;
   allow_client_cancel: boolean;
   cancel_min_hours: number;
   allow_client_reschedule: boolean;

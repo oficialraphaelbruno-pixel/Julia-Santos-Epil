@@ -5,7 +5,9 @@ import { emailConfig, renderEmailHtml, sendEmail } from "@/lib/email";
 import { sendWhatsappTemplate, whatsappCloudConfig } from "@/lib/whatsapp-cloud";
 import { renderTemplate, type TemplateKey, type Templates } from "@/lib/templates";
 import { businessAddress } from "@/lib/public-data";
-import { formatDate, formatDuration, formatMoney, formatTime } from "@/lib/format";
+import { buildAnamnesePdf } from "@/lib/anamnese-pdf";
+import type { AnamneseAnswers } from "@/lib/anamnese";
+import { formatDate, formatDateTime, formatDuration, formatMoney, formatTime } from "@/lib/format";
 import { PIX_KEY_TYPE_LABEL, formatPixKey } from "@/lib/pix";
 import { SITE_URL } from "@/lib/env";
 import { formatPhone, isAnonymizedPhone } from "@/lib/phone";
@@ -27,6 +29,8 @@ interface Loaded {
   notes: string | null;
   deposit_cents: number;
   deposit_status: string;
+  deposit_due_at: string | null;
+  deposit_full: boolean | null;
   service: { pre_care_text: string | null; post_care_text: string | null } | null;
   client: { full_name: string; phone: string; email: string | null } | null;
   business: {
@@ -49,7 +53,7 @@ async function load(appointmentId: string) {
   const { data } = await db
     .from("appointments")
     .select(
-      "id, business_id, status, starts_at, ends_at, service_name, price_cents, duration_minutes, reference_code, notes, deposit_cents, deposit_status, service:services(pre_care_text, post_care_text), client:clients(full_name, phone, email), business:businesses(name, slug, timezone, logo_url, whatsapp_phone, email, address_line, address_district, address_city, address_state, address_zip)",
+      "id, business_id, status, starts_at, ends_at, service_name, price_cents, duration_minutes, reference_code, notes, deposit_cents, deposit_status, deposit_due_at, deposit_full, service:services(pre_care_text, post_care_text), client:clients(full_name, phone, email), business:businesses(name, slug, timezone, logo_url, whatsapp_phone, email, address_line, address_district, address_city, address_state, address_zip)",
     )
     .eq("id", appointmentId)
     .maybeSingle();
@@ -198,6 +202,12 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
     },
     settings.templates as Templates,
   );
+  // Sinal pendente: deixa claro que a confirmação depende do pagamento e até quando.
+  const depositNote =
+    key === "sinal" && a.deposit_status === "aguardando"
+      ? `Importante: a confirmação do seu horário acontece somente após o pagamento ${a.deposit_full ? "" : "do sinal"}`.trim() +
+        `${a.deposit_due_at ? `, até ${formatDateTime(a.deposit_due_at, tz)}` : ""}. Se não for pago no prazo, o horário é liberado automaticamente para outra cliente.`
+      : null;
   // Orientações pré-procedimento acompanham a confirmação.
   const preCare = (key === "confirmacao" || key === "sinal" || key === "recebido") && a.service?.pre_care_text ? a.service.pre_care_text : null;
 
@@ -226,25 +236,68 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
       businessName: a.business.name,
       logoUrl: a.business.logo_url,
       title: SUBJECTS[key],
-      message: preCare ? `${text}\n\nOrientações para o seu atendimento:\n${preCare}` : text,
+      message: [text, depositNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n"),
       details: [
         ["Procedimento", a.service_name],
         ["Data", formatDate(a.starts_at, tz)],
         ["Horário", `${formatTime(a.starts_at, tz)} às ${formatTime(a.ends_at, tz)}`],
         ["Duração", formatDuration(a.duration_minutes)],
         ["Referência", a.reference_code],
-        ...(a.deposit_status === "aguardando" ? ([["Sinal (Pix)", formatMoney(a.deposit_cents)]] as [string, string][]) : []),
+        ...(a.deposit_status === "aguardando"
+          ? ([
+              [a.deposit_full ? "Pagamento" : "Sinal", formatMoney(a.deposit_cents)],
+              ...(a.deposit_due_at ? [["Pague até", formatDateTime(a.deposit_due_at, tz)]] : []),
+            ] as [string, string][])
+          : []),
         ...(address ? ([["Endereço", address]] as [string, string][]) : []),
       ],
-      ctaLabel: postCareUrl ? "Ver cuidados e agendar a próxima sessão" : manageUrl ? "Gerenciar meu agendamento" : undefined,
+      ctaLabel: postCareUrl
+        ? "Ver cuidados e agendar a próxima sessão"
+        : manageUrl
+          ? key === "sinal"
+            ? a.deposit_full
+              ? "Pagar agora (Pix ou cartão)"
+              : "Pagar o sinal agora (Pix ou cartão)"
+            : "Gerenciar meu agendamento"
+          : undefined,
       ctaUrl: postCareUrl ?? manageUrl,
       footer: a.business.whatsapp_phone ? `${a.business.name} · WhatsApp ${formatPhone(a.business.whatsapp_phone)}` : a.business.name,
     });
+    // Confirmação: leva a ficha de anamnese preenchida em PDF (só para a cliente).
+    let attachments: { filename: string; content: Uint8Array; contentType: string }[] | undefined;
+    if (key === "confirmacao") {
+      const { data: an } = await db
+        .from("anamneses")
+        .select("answers, signed_name, signed_at")
+        .eq("appointment_id", a.id)
+        .maybeSingle();
+      if (an) {
+        try {
+          const pdf = await buildAnamnesePdf({
+            businessName: a.business.name,
+            logoUrl: a.business.logo_url,
+            clientName: a.client.full_name,
+            phone: formatPhone(a.client.phone),
+            email: a.client.email,
+            answers: an.answers as AnamneseAnswers,
+            signedName: an.signed_name,
+            signedAt: an.signed_at,
+            tz,
+            service: a.service_name,
+            appointmentDate: `${formatDate(a.starts_at, tz)} às ${formatTime(a.starts_at, tz)}`,
+          });
+          attachments = [{ filename: `Ficha-de-anamnese-${a.reference_code}.pdf`, content: pdf, contentType: "application/pdf" }];
+        } catch (e) {
+          console.error("[anamnese] PDF não gerado:", e instanceof Error ? e.message : e);
+        }
+      }
+    }
     const r = await sendEmail({
+      attachments,
       to: a.client.email,
       subject: `${SUBJECTS[key]} — ${a.business.name}`,
       html,
-      text: `${preCare ? `${text}\n\nOrientações para o seu atendimento:\n${preCare}` : text}${postCareUrl ? `\n\nCuidados e próxima sessão: ${postCareUrl}` : manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
+      text: `${[text, depositNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n")}${postCareUrl ? `\n\nCuidados e próxima sessão: ${postCareUrl}` : manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
       replyTo: settings.email_reply_to ?? a.business.email,
       fromName: a.business.name,
     });

@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/admin";
 import { notifyAppointment } from "@/lib/appointment-events";
 import { addDaysKey, localToUtcIso, todayKey } from "@/lib/format";
 import { sendReturnReminders } from "@/lib/followup";
+import { expireOverdueDeposits, notifyExpired } from "@/lib/deposit-expiry";
 
 export const maxDuration = 60;
 
@@ -21,6 +22,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "não autorizado" }, { status: 401 });
   }
   const db = createServiceClient();
+  // Sinais vencidos (garantia diária, além da checagem feita no site e no painel).
+  await notifyExpired(await expireOverdueDeposits(true));
   const { data: settings } = await db
     .from("notification_settings")
     .select("business_id, email_reminder_day_before, email_reminder_2h, whatsapp_api_enabled, business:businesses(timezone)");

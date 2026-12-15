@@ -27,6 +27,7 @@ import { SITE_URL } from "@/lib/env";
 import { whatsappLink, whatsappShareLink } from "@/lib/whatsapp";
 import { daysUntilBirthday } from "@/lib/birthday";
 import { PrivacyToggle } from "@/components/admin/privacy-toggle";
+import { runDepositExpiry } from "@/lib/deposit-expiry";
 import { renderTemplate, type Templates } from "@/lib/templates";
 import type { AppointmentStatus } from "@/lib/constants";
 
@@ -52,6 +53,8 @@ function birthdaysNeeded(rows: unknown): boolean {
 }
 
 export default async function DashboardPage() {
+  // Sinais vencidos: cancela e libera o horário antes de mostrar o painel.
+  await runDepositExpiry();
   const ctx = await requireAdmin();
   const tz = ctx.business.timezone;
   const today = todayKey(tz);
@@ -195,14 +198,21 @@ export default async function DashboardPage() {
       {pendingDeposits.length ? (
         <Card className="mb-6 border-amber-300 bg-amber-50/40" data-testid="pending-deposits">
           <CardContent>
-            <p className="font-display text-lg">Sinais aguardando Pix (<span data-sensitive>{pendingDeposits.length}</span>)</p>
-            <p className="text-sm text-muted">Confira o recebimento no banco e marque como recebido no agendamento.</p>
+            <p className="font-display text-lg">Sinais aguardando pagamento (<span data-sensitive>{pendingDeposits.length}</span>)</p>
+            <p className="text-sm text-muted">
+              Se o sinal não for pago até o prazo, o agendamento é cancelado sozinho e o horário fica livre. A cliente recebe um e-mail avisando.
+            </p>
             <ul className="mt-3 divide-y divide-amber-200/70">
               {pendingDeposits.map((d) => (
                 <li key={d.id}>
                   <Link href={`/admin/agenda/${d.id}`} className="flex items-center gap-3 py-2.5 text-sm hover:opacity-80">
                     <span className="flex-1 truncate font-medium" data-sensitive>{d.client?.full_name}</span>
                     <span className="text-muted">{formatDateKey(toLocalDateKey(d.starts_at, tz), "dd/MM")} {formatTime(d.starts_at, tz)}</span>
+                    {d.deposit_due_at ? (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11.5px] font-medium text-amber-900" data-testid="prazo-sinal">
+                        vence {formatDateKey(toLocalDateKey(d.deposit_due_at, tz), "dd/MM")} {formatTime(d.deposit_due_at, tz)}
+                      </span>
+                    ) : null}
                     <span className="font-medium text-gold-deep" data-sensitive>{formatMoney(d.deposit_cents)}</span>
                   </Link>
                 </li>

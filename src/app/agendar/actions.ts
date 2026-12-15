@@ -19,6 +19,8 @@ import { getDepositCheckoutUrl } from "@/lib/infinitepay";
 import { clientReferralLink, getPublicBookingData, getReferralProgram, resolveOffers } from "@/lib/public-data";
 import { cleanReferralCode, discountText } from "@/lib/coupon-code";
 import { SITE_URL } from "@/lib/env";
+import { runDepositExpiry } from "@/lib/deposit-expiry";
+import { anamneseSubmissionSchema, blockingAnswers } from "@/lib/anamnese";
 import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
 
 export interface Slot {
@@ -45,6 +47,7 @@ export async function getAvailableDaysAction(slug: string, serviceIds: string | 
   if (!dateKeySchema.safeParse(from).success || !dateKeySchema.safeParse(to).success) return [];
   if (!offerIdsSchema.safeParse(offerIds).success) return [];
   if (!(await checkRateLimit("dias", 90, 60))) return [];
+  await runDepositExpiry(); // libera horários de sinais vencidos antes de mostrar a agenda
   const business = await getPublicBusiness(slug);
   if (!business) return [];
   const offers = await resolveSelection(business.id, ids.data, offerIds);
@@ -66,6 +69,7 @@ export async function getAvailableSlotsAction(slug: string, serviceIds: string |
   if (!slugSchema.safeParse(slug).success || !ids.success || !dateKeySchema.safeParse(day).success) return [];
   if (!offerIdsSchema.safeParse(offerIds).success) return [];
   if (!(await checkRateLimit("horarios", 120, 60))) return [];
+  await runDepositExpiry();
   const business = await getPublicBusiness(slug);
   if (!business) return [];
   const offers = await resolveSelection(business.id, ids.data, offerIds);
@@ -164,6 +168,8 @@ export async function createBookingAction(input: {
   referralCode?: string | null;
   /** A cliente escolheu pagar o valor completo (quando liberado no painel). */
   payFull?: boolean;
+  /** Ficha de anamnese (quando exigida no painel). */
+  anamnese?: unknown;
 }): Promise<ActionResult<BookingCreated>> {
   const base = z
     .object({ slug: slugSchema, serviceId: uuid, startsAt: z.iso.datetime({ offset: true }) })
@@ -176,6 +182,7 @@ export async function createBookingAction(input: {
   }
   if (parsed.data.website) return { ok: false, error: "Não foi possível concluir o agendamento." };
 
+  await runDepositExpiry();
   if (!(await checkRateLimit("reserva", 6, 600))) {
     return { ok: false, error: "Muitas tentativas em pouco tempo. Aguarde alguns minutos ou fale conosco pelo WhatsApp." };
   }
@@ -186,6 +193,22 @@ export async function createBookingAction(input: {
   // Atendimento exclusivo para mulheres (regra dos Termos de Uso).
   if (womenOnlyParagraph(business.terms_of_use) && looksMaleName(parsed.data.fullName)) {
     return { ok: false, error: "O atendimento do studio é exclusivo para mulheres. Em caso de dúvida, fale com o studio pelo WhatsApp.", fieldErrors: { _code: "SO_MULHERES" } };
+  }
+  // Ficha de anamnese obrigatória (configurada no painel).
+  let anamnese: { answers: Record<string, unknown>; signedName: string } | null = null;
+  if (settings?.require_anamnese) {
+    const an = anamneseSubmissionSchema.safeParse(input.anamnese);
+    if (!an.success) {
+      return { ok: false, error: "Preencha a ficha de anamnese e aceite o termo de responsabilidade.", fieldErrors: { _code: "ANAMNESE" } };
+    }
+    if (blockingAnswers(an.data.answers as Record<string, string>).length) {
+      return {
+        ok: false,
+        error: "Pelas respostas da ficha, não é possível concluir o agendamento pelo site. Fale com o studio pelo WhatsApp.",
+        fieldErrors: { _code: "ANAMNESE_BLOQUEIO" },
+      };
+    }
+    anamnese = { answers: an.data.answers, signedName: an.data.signedName };
   }
   if (!parsed.data.terms) {
     return { ok: false, error: "É necessário aceitar os Termos de Uso e a política de cancelamento.", fieldErrors: { terms: "Aceite os termos para continuar" } };
@@ -250,6 +273,21 @@ export async function createBookingAction(input: {
       .eq("id", row.appointment_id);
     status = "pending";
   }
+  // Guarda a ficha de anamnese (dados de saúde: só a equipe lê no painel).
+  if (anamnese && saved?.client_id) {
+    const { error: anErr } = await db.from("anamneses").insert({
+      business_id: business.id,
+      client_id: saved.client_id,
+      appointment_id: row.appointment_id,
+      answers: anamnese.answers,
+      signed_name: anamnese.signedName,
+    });
+    if (anErr) console.error("[anamnese] não salvou:", anErr.message);
+    const nasc = String(anamnese.answers.nascimento ?? "");
+    if (/^\d{4}-\d{2}-\d{2}$/.test(nasc)) {
+      await db.from("clients").update({ birthday: nasc }).eq("id", saved.client_id).is("birthday", null);
+    }
+  }
   after(() => afterAppointmentChange(row.appointment_id, "booking", { manageToken: token }));
   after(() => notifyAppointmentEvent(row.appointment_id, "booking").catch(() => undefined));
   const deposit =
@@ -275,4 +313,37 @@ export async function createBookingAction(input: {
     ok: true,
     data: { reference: row.reference_code, token, status, deposit, referral, referralDiscountCents: saved?.referral_discount_cents ?? 0 },
   };
+}
+
+export interface LastAnamnese {
+  answers: Record<string, unknown>;
+  date: string;
+}
+
+/**
+ * Cliente que volta: devolve as respostas da última ficha para ela conferir/atualizar.
+ * Só quando WhatsApp E e-mail batem com o cadastro (dados de saúde não aparecem para quem
+ * sabe apenas um dos dois). Limitado para evitar tentativas.
+ */
+export async function lastAnamneseAction(slug: string, phone: string, email: string): Promise<LastAnamnese | null> {
+  if (!slugSchema.safeParse(slug).success) return null;
+  const p = normalizeBrazilPhone(phone);
+  const e = (email ?? "").trim().toLowerCase();
+  if (!p || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return null;
+  if (!(await checkRateLimit("anamnese-anterior", 8, 600))) return null;
+  const business = await getPublicBusiness(slug);
+  if (!business) return null;
+  const db = createServiceClient();
+  const { data: client } = await db.from("clients").select("id, email").eq("business_id", business.id).eq("phone", p).maybeSingle();
+  if (!client?.email || client.email.trim().toLowerCase() !== e) return null;
+  const { data: last } = await db
+    .from("anamneses")
+    .select("answers, created_at")
+    .eq("client_id", client.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!last) return null;
+  const date = new Intl.DateTimeFormat("pt-BR", { timeZone: business.timezone, day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(last.created_at));
+  return { answers: last.answers as Record<string, unknown>, date };
 }

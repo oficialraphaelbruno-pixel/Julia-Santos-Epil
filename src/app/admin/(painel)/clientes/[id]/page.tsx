@@ -5,6 +5,8 @@ import { ArrowLeft, Ban, CalendarPlus, Cake, Mail, Phone } from "lucide-react";
 import { ClientProfileActions } from "@/components/admin/client-profile-actions";
 import { ClientPhoto } from "@/components/admin/client-photo";
 import { PrivacyToggle } from "@/components/admin/privacy-toggle";
+import { AnamneseSummary } from "@/components/admin/anamnese-view";
+import type { AnamneseAnswers } from "@/lib/anamnese";
 import { signedClientPhotos } from "@/lib/client-photos";
 import { ClientReferralCard, type ClientReferralData } from "@/components/admin/client-referral-card";
 import { clientReferralLink } from "@/lib/public-data";
@@ -43,6 +45,13 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const c = client as Client & { last_visit: string | null; completed_count: number; total_spent_cents: number; marketing_consent_at: string | null };
   const photoUrl = c.photo_path ? ((await signedClientPhotos(supabase, [c.photo_path])).get(c.photo_path) ?? null) : null;
   const anonymized = isAnonymizedPhone(c.phone);
+  const { data: lastAnamnese } = await supabase
+    .from("anamneses")
+    .select("id, answers, signed_at")
+    .eq("client_id", id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   const today = todayKey(tz);
   const [{ data: refBy }, { data: refMade }, { data: rewards }, link] = await Promise.all([
     supabase.from("referrals").select("referrer:clients!referrals_business_id_referrer_client_id_fkey(id, full_name)").eq("referred_client_id", id).maybeSingle(),
@@ -189,6 +198,13 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           </div>
 
           <ClientReferralCard data={referral} phone={c.phone} firstName={c.full_name.split(" ")[0]} tz={tz} expiredIds={expiredRewardIds} />
+          {lastAnamnese ? (
+            <Card>
+              <CardContent>
+                <AnamneseSummary id={lastAnamnese.id} answers={lastAnamnese.answers as AnamneseAnswers} signedAt={lastAnamnese.signed_at} tz={tz} />
+              </CardContent>
+            </Card>
+          ) : null}
 
           {!anonymized && postCareHref ? (
             <Card>

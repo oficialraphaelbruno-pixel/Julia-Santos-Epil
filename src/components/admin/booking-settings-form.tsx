@@ -55,11 +55,12 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
       depositInstructions: settings.deposit_instructions ?? "",
       infinitepayEnabled: settings.deposit_provider === "infinitepay",
       allowFullPayment: settings.allow_full_payment ?? false,
+      requireAnamnese: settings.require_anamnese ?? false,
       infinitepayHandle: settings.infinitepay_handle ?? "",
     },
   });
   const fixedSlot = form.watch("fixedSlot");
-  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled" | "infinitepayEnabled" | "allowFullPayment") => (
+  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled" | "infinitepayEnabled" | "allowFullPayment" | "requireAnamnese") => (
     <Controller control={form.control} name={name} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!canEdit} />} />
   );
 
@@ -153,6 +154,15 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
         <Field label="Agendamentos ativos por cliente" htmlFor="bs-maxactive" hint="Evita reservas em excesso pelo mesmo WhatsApp.">
           <Input id="bs-maxactive" type="number" min={1} max={20} disabled={!canEdit} {...form.register("maxActive")} />
         </Field>
+      </div>
+
+      <div className="card-premium p-5 sm:p-6" data-testid="anamnese-settings">
+        <Toggle
+          title="Exigir ficha de anamnese no agendamento online"
+          description="Antes de concluir, a cliente responde à ficha de saúde e aceita o termo de responsabilidade. Roacutan ou lesões ativas impedem o agendamento pelo site (a cliente é orientada a falar com você no WhatsApp). A ficha aparece no agendamento e vai em PDF no e-mail de confirmação da cliente."
+        >
+          {sw("requireAnamnese")}
+        </Toggle>
       </div>
 
       <div className="card-premium space-y-4 p-5 sm:p-6" data-testid="deposit-settings">
