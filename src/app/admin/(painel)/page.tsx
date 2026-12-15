@@ -98,7 +98,8 @@ export default async function DashboardPage() {
   const pendingDeposits = (deposits ?? []) as unknown as { id: string; starts_at: string; deposit_cents: number; deposit_due_at: string | null; client: { full_name: string } | null }[];
   const d = (dash ?? {}) as Dashboard;
   const bookingUrl = `${SITE_URL}/agendar/${ctx.business.slug}`;
-  const firstName = ctx.business.name.split(" ")[0];
+  // Saudação com o nome de quem entrou (perfil); sem nome no perfil, usa o do studio.
+  const firstName = (ctx.fullName || ctx.business.name).split(" ")[0];
   const month = formatDateKey(today, "MMMM");
 
   const stats = [

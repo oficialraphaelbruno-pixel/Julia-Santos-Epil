@@ -8,6 +8,8 @@ import { isAllowed, type Area, type Permissions } from "@/lib/permissions";
 export interface AdminContext {
   userId: string;
   email: string;
+  /** Nome do perfil de quem entrou (pode estar vazio). */
+  fullName: string;
   role: MemberRole;
   business: Business;
   supabase: Awaited<ReturnType<typeof createClient>>;
@@ -36,13 +38,14 @@ export const getAdminContext = cache(async (): Promise<AdminContext | null> => {
     .maybeSingle();
 
   if (!membership?.business) return null;
-  const { data: profile } = await supabase.from("profiles").select("is_platform_admin").eq("id", userData.user.id).maybeSingle();
+  const { data: profile } = await supabase.from("profiles").select("is_platform_admin, full_name").eq("id", userData.user.id).maybeSingle();
   const isPlatformAdmin = Boolean(profile?.is_platform_admin);
   const role = membership.role as MemberRole;
   const permissions = (membership.permissions ?? {}) as Permissions;
   return {
     userId: userData.user.id,
     email: userData.user.email ?? "",
+    fullName: (profile?.full_name as string | null | undefined)?.trim() || "",
     role,
     business: membership.business as unknown as Business,
     supabase,
