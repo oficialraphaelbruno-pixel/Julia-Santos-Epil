@@ -23,6 +23,7 @@ import { formatPhone, isAnonymizedPhone } from "@/lib/phone";
 import type { Appointment, Client } from "@/lib/types";
 import type { Templates } from "@/lib/templates";
 import { LoyaltyClientCard, type LoyaltyCardData } from "@/components/admin/loyalty-admin";
+import { NoShowBadge } from "@/components/admin/no-show-badge";
 
 export const metadata: Metadata = { title: "Cliente" };
 
@@ -53,6 +54,11 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  // Controle de faltas
+  const [{ data: noShows }, { data: nsSettings }] = await Promise.all([
+    supabase.rpc("client_no_show_count", { p_client_id: id }),
+    supabase.from("booking_settings").select("no_show_limit").eq("business_id", business.id).maybeSingle(),
+  ]);
   // Cartão fidelidade (quando o programa está ligado)
   const [{ data: loyaltyRows }, { data: loyaltyAdj }] = await Promise.all([
     supabase.rpc("loyalty_status", { p_client_id: id }),
@@ -123,6 +129,9 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
                 </span>
               ) : null}
             </h1>
+            <div className="mt-2">
+              <NoShowBadge clientId={c.id} count={typeof noShows === "number" ? noShows : 0} limit={nsSettings?.no_show_limit ?? 0} canForgive={role === "owner"} />
+            </div>
             <p className="text-sm text-muted">
               Cliente desde {formatDate(c.created_at, tz)} · {c.source === "online" ? "cadastro pelo site" : "cadastro manual"}
               {c.completed_count >= 2 ? " · recorrente" : ""}

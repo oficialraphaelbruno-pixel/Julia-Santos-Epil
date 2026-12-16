@@ -16,6 +16,8 @@ export interface Business {
   address_state: string | null;
   address_zip: string | null;
   maps_url: string | null;
+  google_review_url?: string | null;
+  monthly_report_emails?: string[];
   legal_name: string | null;
   document_id: string | null;
   business_hours_note: string | null;
@@ -47,6 +49,8 @@ export interface BookingSettings {
   allow_full_payment: boolean;
   /** Exige a ficha de anamnese no agendamento online. */
   require_anamnese: boolean;
+  /** Faltas a partir das quais o agendamento online exige pagamento completo (0 = desligado). */
+  no_show_limit?: number;
   allow_client_cancel: boolean;
   cancel_min_hours: number;
   allow_client_reschedule: boolean;

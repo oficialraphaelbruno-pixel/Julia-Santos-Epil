@@ -6,7 +6,7 @@ import type { Business, BookingSettings, Category, Service } from "@/lib/types";
 
 /** Campos da empresa que podem ser exibidos publicamente. */
 const PUBLIC_BUSINESS_FIELDS =
-  "id, slug, name, timezone, whatsapp_phone, instagram_url, email, address_line, address_district, address_city, address_state, address_zip, maps_url, legal_name, document_id, business_hours_note, hero_title, hero_subtitle, about_title, about_text, philosophy_text, logo_url, photo_url, cover_url, privacy_policy, terms_of_use";
+  "id, slug, name, timezone, whatsapp_phone, instagram_url, email, address_line, address_district, address_city, address_state, address_zip, maps_url, google_review_url, legal_name, document_id, business_hours_note, hero_title, hero_subtitle, about_title, about_text, philosophy_text, logo_url, photo_url, cover_url, privacy_policy, terms_of_use";
 
 export type PublicBusiness = Omit<Business, "plan" | "billing_exempt">;
 export type PublicService = Pick<
@@ -36,6 +36,7 @@ export type PublicSettings = Pick<
   | "deposit_instructions"
   | "allow_full_payment"
   | "require_anamnese"
+  | "no_show_limit"
   | "deposit_provider"
   | "infinitepay_pix"
 >;
@@ -66,7 +67,7 @@ export const getPublicBookingData = cache(async (businessId: string) => {
     db
       .from("booking_settings")
       .select(
-        "online_enabled, intro_text, auto_confirm, min_advance_minutes, max_advance_days, allow_client_cancel, cancel_min_hours, allow_client_reschedule, reschedule_min_hours, cancellation_policy, deposit_enabled, deposit_percent, deposit_deadline_hours, pix_key, pix_key_type, pix_holder_name, pix_bank, pix_city, deposit_instructions, deposit_provider, infinitepay_pix, allow_full_payment, require_anamnese",
+        "online_enabled, intro_text, auto_confirm, min_advance_minutes, max_advance_days, allow_client_cancel, cancel_min_hours, allow_client_reschedule, reschedule_min_hours, cancellation_policy, deposit_enabled, deposit_percent, deposit_deadline_hours, pix_key, pix_key_type, pix_holder_name, pix_bank, pix_city, deposit_instructions, deposit_provider, infinitepay_pix, allow_full_payment, require_anamnese, no_show_limit",
       )
       .eq("business_id", businessId)
       .single(),

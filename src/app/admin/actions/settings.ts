@@ -54,6 +54,7 @@ const bookingSchema = z.object({
   infinitepayPix: z.boolean().default(false),
   allowFullPayment: z.boolean().default(false),
   requireAnamnese: z.boolean().default(false),
+  noShowLimit: z.coerce.number().int().min(0).max(10).default(2),
   infinitepayHandle: z.string().trim().max(61).optional().default(""),
 });
 export type BookingSettingsInput = z.input<typeof bookingSchema>;
@@ -85,6 +86,7 @@ export async function saveBookingSettingsAction(input: BookingSettingsInput): Pr
         deposit_enabled: v.depositEnabled,
         allow_full_payment: v.allowFullPayment,
         require_anamnese: v.requireAnamnese,
+        no_show_limit: v.noShowLimit,
         deposit_percent: v.depositPercent,
         deposit_deadline_hours: v.depositDeadlineHours,
         pix_key: pixKey,
@@ -145,6 +147,7 @@ const profileSchema = z.object({
   addressState: text(2),
   addressZip: text(10),
   mapsUrl: url,
+  googleReviewUrl: url,
   legalName: text(160),
   documentId: text(30),
   hoursNote: text(500),
@@ -175,6 +178,7 @@ export async function saveBusinessProfileAction(input: ProfileInput): Promise<Ac
         address_state: v.addressState?.toUpperCase() ?? null,
         address_zip: v.addressZip,
         maps_url: v.mapsUrl,
+        google_review_url: v.googleReviewUrl,
         legal_name: v.legalName,
         document_id: v.documentId,
         business_hours_note: v.hoursNote,

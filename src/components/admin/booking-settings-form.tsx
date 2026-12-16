@@ -57,6 +57,7 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
       infinitepayPix: settings.infinitepay_pix ?? false,
       allowFullPayment: settings.allow_full_payment ?? false,
       requireAnamnese: settings.require_anamnese ?? false,
+      noShowLimit: settings.no_show_limit ?? 2,
       infinitepayHandle: settings.infinitepay_handle ?? "",
     },
   });
@@ -164,6 +165,16 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
         >
           {sw("requireAnamnese")}
         </Toggle>
+      </div>
+
+      <div className="card-premium space-y-3 p-5 sm:p-6" data-testid="noshow-settings">
+        <p className="font-medium text-ink">Controle de faltas</p>
+        <p className="text-[13px] text-muted">
+          A cliente que faltar (marcada como “Faltou” na agenda) a partir deste número de vezes só consegue agendar pelo site pagando o valor completo antecipado. Na ficha dela aparece o aviso e o botão “Perdoar faltas”.
+        </p>
+        <Field label="Exigir pagamento completo a partir de quantas faltas?" htmlFor="bs-noshow" hint="0 = desligado. Vale quando o sinal está ligado.">
+          <Input id="bs-noshow" type="number" min={0} max={10} className="max-w-28" disabled={!canEdit} {...form.register("noShowLimit")} data-testid="noshow-limit" />
+        </Field>
       </div>
 
       <div className="card-premium space-y-4 p-5 sm:p-6" data-testid="deposit-settings">

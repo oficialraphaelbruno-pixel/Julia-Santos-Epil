@@ -5,6 +5,7 @@ import { formatDate, formatDateTime, formatTime } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import { SITE_URL } from "@/lib/env";
 import { notifyAppointmentEvent } from "@/lib/admin-notify";
+import { notifyWaitlistForAppointment } from "@/lib/waitlist";
 
 /**
  * Sinal não pago no prazo: cancela o agendamento (libera o horário), avisa a cliente
@@ -32,6 +33,7 @@ export async function notifyExpired(ids: string[]) {
   const db = createServiceClient();
   for (const id of ids) {
     await notifyAppointmentEvent(id, "deposit_expired").catch(() => undefined);
+    await notifyWaitlistForAppointment(id).catch(() => undefined);
     const dedupe = `sinal-vencido:${id}`;
     const { count } = await db.from("message_logs").select("id", { count: "exact", head: true }).eq("dedupe_key", dedupe).eq("status", "sent");
     if (count) continue;

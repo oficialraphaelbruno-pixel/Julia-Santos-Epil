@@ -33,6 +33,7 @@ import {
   getAvailableSlotsAction,
   lastAnamneseAction,
   loyaltyPreviewAction,
+  noShowCheckAction,
   type LoyaltyPreview,
   previewCouponAction,
   previewReferralAction,
@@ -51,6 +52,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
 import { AnamneseForm, emptyAnamnese, type AnamneseState } from "@/components/booking/anamnese-form";
 import { LoyaltyBanner } from "@/components/booking/loyalty-banner";
+import { WaitlistBox } from "@/components/booking/waitlist-box";
 import { anamneseSubmissionSchema, blockingAnswers } from "@/lib/anamnese";
 import type { PublicBusiness, PublicOffer, PublicService, PublicSettings, ReferralInfo } from "@/lib/public-data";
 import type { Category } from "@/lib/types";
@@ -132,7 +134,9 @@ export function BookingWizard(props: Props) {
     const key = `${phone}|${email}`;
     if (!phone || !email || loyaltyLookup.current === key) return;
     loyaltyLookup.current = key;
-    setLoyalty(await loyaltyPreviewAction(business.slug, phone, email));
+    const [lp, ns] = await Promise.all([loyaltyPreviewAction(business.slug, phone, email), noShowCheckAction(business.slug, phone, email)]);
+    setLoyalty(lp);
+    setNoShowFull(ns);
   }
   /** Inclui o procedimento do presente e volta para escolher o horário (o tempo do atendimento muda). */
   function includeLoyaltyReward() {
@@ -173,7 +177,9 @@ export function BookingWizard(props: Props) {
   const allowFull = Boolean(settings.allow_full_payment) && Boolean(settings.deposit_enabled);
   const [payFull, setPayFull] = useState(false);
   const signalPreview = Math.round((finalPrice * settings.deposit_percent) / 100);
-  const depositPreview = allowFull && payFull ? finalPrice : signalPreview;
+  // Controle de faltas: cliente com faltas paga o valor completo no agendamento online.
+  const [noShowFull, setNoShowFull] = useState(false);
+  const depositPreview = (allowFull && payFull) || (noShowFull && depositRequired) ? finalPrice : signalPreview;
 
   const form = useForm<ClientDetailsInput>({
     resolver: zodResolver(clientDetailsSchema),
@@ -648,6 +654,14 @@ export function BookingWizard(props: Props) {
               void loadSlots(d);
             }}
           />
+          <WaitlistBox
+            key={`wl-cal-${serviceIds.join(",")}`}
+            slug={business.slug}
+            serviceIds={serviceIds}
+            serviceNames={selected.map((s) => s.name).join(" + ")}
+            todayKey={todayKey}
+            maxKey={maxKey}
+          />
         </section>
       ) : null}
 
@@ -668,6 +682,15 @@ export function BookingWizard(props: Props) {
               }}
             />
           </div>
+          <WaitlistBox
+            key={`wl-${day}`}
+            slug={business.slug}
+            serviceIds={serviceIds}
+            serviceNames={selected.map((s) => s.name).join(" + ")}
+            todayKey={todayKey}
+            maxKey={maxKey}
+            defaultDay={day}
+          />
         </section>
       ) : null}
 
@@ -917,7 +940,13 @@ export function BookingWizard(props: Props) {
             ) : null}
             {depositRequired && finalPrice > 0 ? (
               <div className="mt-5 rounded-2xl border border-champagne/60 bg-ivory p-4 text-[14px]" data-testid="deposit-notice">
-                {allowFull ? (
+                {noShowFull ? (
+                  <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-900" data-testid="noshow-notice">
+                    Por causa de faltas em agendamentos anteriores, o agendamento online precisa do pagamento completo antecipado. Ficou com
+                    dúvida? Fale com o studio pelo WhatsApp. 💛
+                  </p>
+                ) : null}
+                {allowFull && !noShowFull ? (
                   <div className="mb-4 space-y-2" role="radiogroup" aria-label="Como você quer pagar?" data-testid="payment-choice">
                     <p className="font-medium text-ink">Como você quer pagar?</p>
                     {[
@@ -946,7 +975,7 @@ export function BookingWizard(props: Props) {
                 ) : null}
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-medium text-ink">
-                    {allowFull && payFull ? "Pagamento completo" : `Sinal (${settings.deposit_percent}%)`}{" "}
+                    {(allowFull && payFull) || noShowFull ? "Pagamento completo" : `Sinal (${settings.deposit_percent}%)`}{" "}
                     {settings.deposit_provider === "infinitepay" ? "via Pix ou cartão" : "via Pix"}
                   </span>
                   <span className="shrink-0 whitespace-nowrap font-display text-xl text-gold-dark" data-testid="deposit-amount-preview">
@@ -956,11 +985,11 @@ export function BookingWizard(props: Props) {
                 <p className="mt-1.5 text-[13px] leading-relaxed text-ink/70">
                   {settings.deposit_provider === "infinitepay"
                     ? settings.infinitepay_pix
-                      ? `Após confirmar, você paga ${allowFull && payFull ? "o valor" : "o sinal"} por Pix ou cartão e o horário é confirmado na hora.`
-                      : `Após confirmar, você paga ${allowFull && payFull ? "o valor" : "o sinal"} por Pix (QR Code ou copia e cola) ou no cartão. No cartão, o horário é confirmado na hora; no Pix, assim que o studio conferir o pagamento.`
+                      ? `Após confirmar, você paga ${(allowFull && payFull) || noShowFull ? "o valor" : "o sinal"} por Pix ou cartão e o horário é confirmado na hora.`
+                      : `Após confirmar, você paga ${(allowFull && payFull) || noShowFull ? "o valor" : "o sinal"} por Pix (QR Code ou copia e cola) ou no cartão. No cartão, o horário é confirmado na hora; no Pix, assim que o studio conferir o pagamento.`
                     : "Após confirmar, você verá o Pix para pagamento."}{" "}
                   O horário fica reservado por até {settings.deposit_deadline_hours}h aguardando o pagamento.
-                  {allowFull && payFull ? "" : ` O restante (${formatMoney(finalPrice - depositPreview)}) é pago no atendimento.`}
+                  {(allowFull && payFull) || noShowFull ? "" : ` O restante (${formatMoney(finalPrice - depositPreview)}) é pago no atendimento.`}
                 </p>
               </div>
             ) : !settings.auto_confirm ? (

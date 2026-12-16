@@ -12,6 +12,7 @@ import { PIX_KEY_TYPE_LABEL, formatPixKey } from "@/lib/pix";
 import { SITE_URL } from "@/lib/env";
 import { formatPhone, isAnonymizedPhone } from "@/lib/phone";
 import { loyaltyCardFor, loyaltyProgressText, notifyLoyaltyReward } from "@/lib/loyalty";
+import { notifyWaitlistForAppointment } from "@/lib/waitlist";
 
 export type AppointmentEvent = "booking" | "confirm" | "cancel" | "reschedule" | "update" | "complete" | "reminder_day_before" | "reminder_2h";
 
@@ -39,6 +40,7 @@ interface Loaded {
     name: string;
     slug: string;
     timezone: string;
+    google_review_url: string | null;
     logo_url: string | null;
     whatsapp_phone: string | null;
     email: string | null;
@@ -55,7 +57,7 @@ async function load(appointmentId: string) {
   const { data } = await db
     .from("appointments")
     .select(
-      "id, business_id, client_id, status, starts_at, ends_at, service_name, price_cents, duration_minutes, reference_code, notes, deposit_cents, deposit_status, deposit_due_at, deposit_full, service:services(pre_care_text, post_care_text), client:clients(full_name, phone, email), business:businesses(name, slug, timezone, logo_url, whatsapp_phone, email, address_line, address_district, address_city, address_state, address_zip)",
+      "id, business_id, client_id, status, starts_at, ends_at, service_name, price_cents, duration_minutes, reference_code, notes, deposit_cents, deposit_status, deposit_due_at, deposit_full, service:services(pre_care_text, post_care_text), client:clients(full_name, phone, email), business:businesses(name, slug, timezone, logo_url, whatsapp_phone, email, google_review_url, address_line, address_district, address_city, address_state, address_zip)",
     )
     .eq("id", appointmentId)
     .maybeSingle();
@@ -266,6 +268,9 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
             : "Gerenciar meu agendamento"
           : undefined,
       ctaUrl: postCareUrl ?? manageUrl,
+      ...(postCareUrl && a.business.google_review_url
+        ? { secondaryLabel: "Gostou? Avalie o studio no Google ⭐", secondaryUrl: a.business.google_review_url }
+        : {}),
       footer: a.business.whatsapp_phone ? `${a.business.name} · WhatsApp ${formatPhone(a.business.whatsapp_phone)}` : a.business.name,
     });
     // Confirmação: leva a ficha de anamnese preenchida em PDF (só para a cliente).
@@ -408,5 +413,7 @@ export async function afterAppointmentChange(appointmentId: string, event: Appoi
     syncAppointmentToGoogle(appointmentId),
     notifyAppointment(appointmentId, event, opts),
     ...(event === "complete" ? [notifyReferralReward(appointmentId), notifyLoyaltyReward(appointmentId)] : []),
+    // Abriu vaga: avisa quem está na lista de espera daquele dia.
+    ...(event === "cancel" ? [notifyWaitlistForAppointment(appointmentId)] : []),
   ]);
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarHeart, ChevronDown, HeartHandshake, Sparkles } from "lucide-react";
+import { CalendarHeart, ChevronDown, HeartHandshake, Sparkles, Star } from "lucide-react";
 import { SimpleHeader } from "@/components/site/simple-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { NewsletterForm } from "@/components/site/newsletter-form";
@@ -118,6 +118,28 @@ export default async function PostCarePage({ searchParams }: { searchParams: Pro
               data-testid="pos-instagram"
             >
               <InstagramIcon className="size-4 text-gold" /> Siga <span className="font-medium text-gold-dark">{ig}</span>
+            </a>
+          </section>
+        ) : null}
+
+        {business.google_review_url ? (
+          <section className="mt-8 rounded-3xl border border-champagne/60 bg-white p-6 text-center shadow-soft sm:p-8" data-testid="pos-google">
+            <p className="flex items-center justify-center gap-1 text-gold">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <Star key={i} className="size-6 fill-current" />
+              ))}
+            </p>
+            <h2 className="mt-3 font-display text-2xl text-ink sm:text-3xl">Gostou do seu atendimento?</h2>
+            <p className="mx-auto mt-2 max-w-md text-[14.5px] text-muted">
+              Sua avaliação no Google ajuda outras mulheres a conhecerem o studio e leva menos de 1 minuto. Obrigada! 💛
+            </p>
+            <a
+              href={business.google_review_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-5 inline-flex items-center justify-center gap-2 rounded-full bg-gold-dark px-6 py-3 text-[15px] font-medium text-white"
+            >
+              <Star className="size-4" /> Avaliar no Google
             </a>
           </section>
         ) : null}

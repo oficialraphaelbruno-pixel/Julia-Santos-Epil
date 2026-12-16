@@ -25,6 +25,7 @@ export function ProfileForm({ business, canEdit }: { business: Business; canEdit
       addressState: business.address_state ?? "",
       addressZip: business.address_zip ?? "",
       mapsUrl: business.maps_url ?? "",
+      googleReviewUrl: business.google_review_url ?? "",
       legalName: business.legal_name ?? "",
       documentId: business.document_id ?? "",
       hoursNote: business.business_hours_note ?? "",
@@ -99,6 +100,15 @@ export function ProfileForm({ business, canEdit }: { business: Business; canEdit
           </Field>
           <Field label="Link do Google Maps (opcional)" htmlFor="pf-maps" error={e.mapsUrl?.message} className="sm:col-span-6">
             <Input id="pf-maps" placeholder="https://maps.app.goo.gl/..." {...r("mapsUrl")} />
+          </Field>
+          <Field
+            label="Link para avaliar no Google (opcional)"
+            htmlFor="pf-review"
+            error={e.googleReviewUrl?.message}
+            className="sm:col-span-6"
+            hint="Aparece para a cliente depois do atendimento: no e-mail de cuidados, na página de pós-atendimento e no e-mail do Cartão Fidelidade."
+          >
+            <Input id="pf-review" placeholder="https://share.google/..." {...r("googleReviewUrl")} data-testid="pf-review" />
           </Field>
           <Field label="Texto de horários exibido no site (opcional)" htmlFor="pf-hours" className="sm:col-span-6" hint="Ex.: Segunda a sexta, 9h às 19h. Os horários reais de agendamento ficam em Horários.">
             <Textarea id="pf-hours" rows={2} {...r("hoursNote")} />

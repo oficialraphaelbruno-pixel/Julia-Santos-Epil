@@ -15,6 +15,7 @@ import { PrivacyToggle } from "@/components/admin/privacy-toggle";
 import { AnamneseSummary } from "@/components/admin/anamnese-view";
 import type { AnamneseAnswers } from "@/lib/anamnese";
 import { LoyaltyAppointmentBox } from "@/components/admin/loyalty-admin";
+import { NoShowBadge } from "@/components/admin/no-show-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
@@ -92,6 +93,10 @@ export default async function AppointmentPage({ params, searchParams }: { params
   const { data: loyaltyRows } = await ctx.supabase.rpc("loyalty_status", { p_client_id: a.client_id });
   const loyalty = ((loyaltyRows ?? []) as { enabled: boolean; rewards_available: number; next_reward_expires_at: string | null; reward_service_name: string | null }[])[0];
   const appt = a as unknown as { loyalty_reward_id: string | null; loyalty_discount_cents: number };
+  const [{ data: noShows }, { data: nsSettings }] = await Promise.all([
+    ctx.supabase.rpc("client_no_show_count", { p_client_id: a.client_id }),
+    ctx.supabase.from("booking_settings").select("no_show_limit").eq("business_id", ctx.business.id).maybeSingle(),
+  ]);
   // Link de pagamento da InfinitePay ainda aberto: o sinal confirma sozinho se a cliente pagar por ele.
   const { data: openLinks } = await ctx.supabase.from("payment_links").select("id").eq("appointment_id", a.id).eq("status", "aberto").limit(1);
   const { data: feeRates } = await ctx.supabase
@@ -154,6 +159,12 @@ export default async function AppointmentPage({ params, searchParams }: { params
       {a.client.blocked_at ? (
         <div className="mb-5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" data-testid="agendamento-cliente-bloqueada">
           Atenção: esta cliente está bloqueada{a.client.blocked_reason ? ` (${a.client.blocked_reason})` : ""}.
+        </div>
+      ) : null}
+
+      {typeof noShows === "number" && noShows > 0 ? (
+        <div className="mb-5">
+          <NoShowBadge clientId={a.client.id} count={noShows} limit={nsSettings?.no_show_limit ?? 0} canForgive={false} />
         </div>
       ) : null}
 

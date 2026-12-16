@@ -228,3 +228,17 @@ export async function setClientBlockedAction(clientId: string, blocked: boolean,
     return { ok: false, error: e instanceof Error ? e.message : "Erro." };
   }
 }
+
+/** Controle de faltas: zera a contagem de faltas da cliente (as faltas antigas param de contar). */
+export async function forgiveNoShowsAction(clientId: string): Promise<ActionResult> {
+  try {
+    const ctx = await assertAdmin({ owner: true });
+    if (!z.uuid().safeParse(clientId).success) return { ok: false, error: "Cliente inválida." };
+    const { error } = await ctx.supabase.from("clients").update({ no_show_forgiven_at: new Date().toISOString() }).eq("id", clientId).eq("business_id", ctx.business.id);
+    if (error) return { ok: false, error: friendlyDbError(error.message) };
+    revalidatePath(`/admin/clientes/${clientId}`);
+    return { ok: true, message: "Faltas perdoadas. A cliente volta a agendar normalmente pelo site." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro." };
+  }
+}

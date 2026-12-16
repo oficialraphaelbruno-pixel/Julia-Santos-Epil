@@ -21,8 +21,11 @@ import { cleanReferralCode, discountText } from "@/lib/coupon-code";
 import { SITE_URL } from "@/lib/env";
 import { runDepositExpiry } from "@/lib/deposit-expiry";
 import { anamneseSubmissionSchema, blockingAnswers } from "@/lib/anamnese";
+import { addDaysKey, todayKey } from "@/lib/format";
 import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
 import { findClientByPhoneAndEmail, getLoyaltyRules, loyaltyCardFor } from "@/lib/loyalty";
+import { markWaitlistBooked } from "@/lib/waitlist";
+import { notifyAdmins } from "@/lib/admin-notify";
 
 export interface Slot {
   start: string;
@@ -265,8 +268,15 @@ export async function createBookingAction(input: {
     if (lErr && !lErr.message.includes("FIDELIDADE_")) console.error("[fidelidade] presente não aplicado:", lErr.message);
     loyaltyDiscountCents = typeof disc === "number" ? disc : 0;
   }
+  // Controle de faltas: a partir de N faltas, o agendamento online exige o pagamento completo.
+  let noShowFull = false;
+  if (settings?.deposit_enabled && (settings.no_show_limit ?? 0) > 0) {
+    const { data: ap } = await db.from("appointments").select("client_id").eq("id", row.appointment_id).single();
+    const { data: n } = ap ? await db.rpc("client_no_show_count", { p_client_id: ap.client_id }) : { data: 0 };
+    noShowFull = typeof n === "number" && n >= (settings.no_show_limit ?? 0);
+  }
   // Pagamento completo: o valor cobrado passa a ser o total (mesmo fluxo do sinal).
-  if (input.payFull === true && settings?.allow_full_payment) {
+  if ((input.payFull === true && settings?.allow_full_payment) || noShowFull) {
     const { data: a } = await db.from("appointments").select("price_cents, deposit_status").eq("id", row.appointment_id).single();
     if (a && a.deposit_status === "aguardando" && a.price_cents > 0) {
       await db.from("appointments").update({ deposit_cents: a.price_cents, deposit_full: true }).eq("id", row.appointment_id);
@@ -300,6 +310,7 @@ export async function createBookingAction(input: {
       await db.from("clients").update({ birthday: nasc }).eq("id", saved.client_id).is("birthday", null);
     }
   }
+  after(() => markWaitlistBooked(business.id, parsed.data.phone, base.data.startsAt, business.timezone).catch(() => undefined));
   after(() => afterAppointmentChange(row.appointment_id, "booking", { manageToken: token }));
   after(() => notifyAppointmentEvent(row.appointment_id, "booking").catch(() => undefined));
   const deposit =
@@ -409,4 +420,82 @@ export async function loyaltyPreviewAction(slug: string, phone: string, email: s
     rewardBookableOnline: rules.rewardBookableOnline,
     qualifyingServiceIds: rules.qualifyingServiceIds,
   };
+}
+
+/**
+ * Controle de faltas na hora de agendar: com WhatsApp E e-mail batendo com o cadastro,
+ * avisa que o agendamento online desta cliente exige o pagamento completo antecipado.
+ */
+export async function noShowCheckAction(slug: string, phone: string, email: string): Promise<boolean> {
+  if (!slugSchema.safeParse(slug).success) return false;
+  if (!(await checkRateLimit("faltas-previa", 10, 600))) return false;
+  const business = await getPublicBusiness(slug);
+  if (!business) return false;
+  const { settings } = await getPublicBookingData(business.id);
+  if (!settings?.deposit_enabled || !(settings.no_show_limit ?? 0)) return false;
+  const client = await findClientByPhoneAndEmail(business.id, phone, email);
+  if (!client) return false;
+  const { data: n } = await createServiceClient().rpc("client_no_show_count", { p_client_id: client.id });
+  return typeof n === "number" && n >= (settings.no_show_limit ?? 0);
+}
+
+const waitlistSchema = z.object({
+  slug: slugSchema,
+  day: dateKeySchema,
+  fullName: z.string().trim().min(2, "Informe seu nome").max(120),
+  phone: z.string().trim().min(8, "Informe seu WhatsApp").max(30),
+  email: z.string().trim().toLowerCase().pipe(z.email("Confira o e-mail")),
+});
+
+/**
+ * Lista de espera: a cliente pede para ser avisada (por e-mail) se abrir horário no dia escolhido
+ * para os procedimentos selecionados. A equipe vê a lista no painel.
+ */
+export async function joinWaitlistAction(input: z.input<typeof waitlistSchema> & { serviceIds: string[] }): Promise<ActionResult> {
+  const p = waitlistSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Confira os dados.", fieldErrors: zodFieldErrors(p.error.issues) };
+  const ids = serviceIdsSchema.safeParse(input.serviceIds);
+  if (!ids.success) return { ok: false, error: "Escolha o procedimento." };
+  const phone = normalizeBrazilPhone(p.data.phone);
+  if (!phone) return { ok: false, error: "Confira o WhatsApp (com DDD).", fieldErrors: { phone: "WhatsApp inválido" } };
+  if (!(await checkRateLimit("lista-espera", 5, 600))) return { ok: false, error: "Muitas tentativas. Tente de novo em alguns minutos." };
+  const business = await getPublicBusiness(p.data.slug);
+  if (!business) return { ok: false, error: "Empresa não encontrada." };
+  const { services, settings } = await getPublicBookingData(business.id);
+  if (!settings?.online_enabled) return { ok: false, error: "O agendamento online está pausado no momento." };
+  const today = todayKey(business.timezone);
+  if (p.data.day < today || p.data.day > addDaysKey(today, settings.max_advance_days ?? 60)) {
+    return { ok: false, error: "Escolha um dia dentro do período de agendamento.", fieldErrors: { day: "Dia fora do período" } };
+  }
+  const chosen = ids.data.map((id) => services.find((s) => s.id === id)).filter(Boolean) as { id: string; name: string }[];
+  if (chosen.length !== ids.data.length) return { ok: false, error: "Procedimento indisponível." };
+  const db = createServiceClient();
+  const { error } = await db.from("waitlist_entries").insert({
+    business_id: business.id,
+    full_name: p.data.fullName,
+    phone,
+    email: p.data.email,
+    service_ids: ids.data,
+    service_names: chosen.map((s) => s.name).join(" + ").slice(0, 300),
+    day: p.data.day,
+  });
+  const dayLabel = formatDateKeyPt(p.data.day);
+  if (error) {
+    if (error.code === "23505") return { ok: true, message: `Você já está na lista de espera de ${dayLabel}. Se abrir horário, avisamos por e-mail. 💛` };
+    return { ok: false, error: "Não foi possível entrar na lista agora. Tente de novo ou fale pelo WhatsApp." };
+  }
+  after(() =>
+    notifyAdmins(business.id, {
+      kind: "lead",
+      title: "Nova cliente na lista de espera",
+      body: `${p.data.fullName.split(" ")[0]} quer ${chosen.map((s) => s.name).join(" + ")} em ${dayLabel}`,
+      url: "/admin/lista-de-espera",
+    }).catch(() => undefined),
+  );
+  return { ok: true, message: `Prontinho! Você está na lista de espera de ${dayLabel}. Se abrir horário, avisamos por e-mail na hora. 💛` };
+}
+
+function formatDateKeyPt(day: string) {
+  const [y, m, d] = day.split("-");
+  return `${d}/${m}/${y}`;
 }
