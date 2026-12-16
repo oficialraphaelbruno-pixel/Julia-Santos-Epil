@@ -127,17 +127,27 @@ await step("N2", "Painel: aviso de faltas na ficha e 'Perdoar faltas'", async ()
 
 await step("M1", "Resumo do mês: prévia no painel e envio para os e-mails cadastrados", async () => {
   const to = `resumo.${stamp}@exemplo.com.br`;
+  // a aba do resumo é só do administrador geral
   await ap.goto(`${BASE}/admin/resumo`);
-  await ap.getByTestId("report-emails").fill(to);
-  await ap.getByTestId("report-save").click();
-  await ap.getByText("E-mails do resumo salvos.").first().waitFor();
-  const frame = ap.frameLocator("[data-testid=report-preview]");
+  await ap.waitForURL(/erro=permissao/);
+  const adm = await admin.browser().newContext({ viewport: { width: 1366, height: 900 } });
+  const ap2 = await adm.newPage();
+  await ap2.goto(`${BASE}/admin/login`);
+  await ap2.fill("#email", "raphael.teste@exemplo.com.br");
+  await ap2.fill("#password", PASSWORD);
+  await ap2.getByRole("button", { name: "Entrar" }).click();
+  await ap2.waitForURL(`${BASE}/admin`);
+  await ap2.goto(`${BASE}/admin/resumo`);
+  await ap2.getByTestId("report-emails").fill(to);
+  await ap2.getByTestId("report-save").click();
+  await ap2.getByText("E-mails do resumo salvos.").first().waitFor();
+  const frame = ap2.frameLocator("[data-testid=report-preview]");
   await frame.getByText("Ticket médio por atendimento").waitFor();
   await frame.getByText("Visualizações de página").waitFor();
-  await ap.screenshot({ path: `${SHOTS}/resumo-painel.png`, fullPage: false });
-  ap.once("dialog", (d) => d.accept());
-  await ap.getByTestId("report-send").click();
-  await ap.getByText(/Resumo enviado para 1/).first().waitFor({ timeout: 20000 });
+  await ap2.screenshot({ path: `${SHOTS}/resumo-painel.png`, fullPage: false });
+  ap2.once("dialog", (d) => d.accept());
+  await ap2.getByTestId("report-send").click();
+  await ap2.getByText(/Resumo enviado para 1/).first().waitFor({ timeout: 20000 });
   const m = await mail(to, "Resumo de");
   for (const k of ["Faturamento", "Ticket médio", "O que mais vendeu", "Cupons e descontos", "Ações do mês", "Cliques no WhatsApp", "Cliques no Instagram"]) {
     if (!m.HTML.includes(k)) throw new Error(`faltou "${k}" no e-mail`);

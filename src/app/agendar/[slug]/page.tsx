@@ -28,10 +28,10 @@ export default async function AgendarPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ servico?: string; cupom?: string; indicacao?: string; data?: string; hora?: string }>;
+  searchParams: Promise<{ servico?: string; cupom?: string; indicacao?: string; data?: string; hora?: string; vale?: string }>;
 }) {
   const { slug } = await params;
-  const { servico, cupom, indicacao, data, hora } = await searchParams;
+  const { servico, cupom, indicacao, data, hora, vale } = await searchParams;
   const business = await getPublicBusiness(slug);
   if (!business) notFound();
   const { settings, services, categories, professionalName, offers } = await getPublicBookingData(business.id);
@@ -92,6 +92,7 @@ export default async function AgendarPage({
         initialTime={typeof hora === "string" && /^\d{2}:\d{2}$/.test(hora) ? hora : undefined}
         linkCoupon={linkCoupon ? { code: linkCoupon.code, label: linkCoupon.label, serviceNames: couponServices?.map((s) => s.name) ?? null } : null}
         linkCouponUnavailable={Boolean(couponCode && !linkCoupon)}
+        giftCode={vale && /^VP-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(vale.trim()) ? vale.trim().toUpperCase() : null}
         offers={offers}
         referral={referral}
         referralUnavailable={Boolean(indicacao && !referral)}

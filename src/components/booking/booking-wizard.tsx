@@ -53,6 +53,7 @@ import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
 import { AnamneseForm, emptyAnamnese, type AnamneseState } from "@/components/booking/anamnese-form";
 import { LoyaltyBanner } from "@/components/booking/loyalty-banner";
 import { WaitlistBox } from "@/components/booking/waitlist-box";
+import { GiftCodeBox, type GiftApplied } from "@/components/booking/gift-code-box";
 import { anamneseSubmissionSchema, blockingAnswers } from "@/lib/anamnese";
 import type { PublicBusiness, PublicOffer, PublicService, PublicSettings, ReferralInfo } from "@/lib/public-data";
 import type { Category } from "@/lib/types";
@@ -77,6 +78,8 @@ interface Props {
   linkCouponUnavailable?: boolean;
   /** Ofertas (order bump) configuradas no painel. */
   offers?: PublicOffer[];
+  /** Vale-presente recebido por link (?vale=VP-XXXX-XXXX). */
+  giftCode?: string | null;
   /** Indicação recebida por link (?indicacao=CODIGO). */
   referral?: ReferralInfo | null;
   referralUnavailable?: boolean;
@@ -172,7 +175,11 @@ export function BookingWizard(props: Props) {
   const loyaltyQualifies = Boolean(loyalty?.rewardAvailable && selected.some((s) => loyalty.qualifyingServiceIds.includes(s.id)));
   const loyaltyDiscount =
     !coupon && loyalty && loyaltyQualifies ? Math.min(loyalty.rewardValueCents, Math.max(0, listPrice + extrasPrice - referralDiscount)) : 0;
-  const finalPrice = (coupon ? coupon.finalCents : listPrice) + extrasPrice - referralDiscount - loyaltyDiscount;
+  const priceBeforeGift = (coupon ? coupon.finalCents : listPrice) + extrasPrice - referralDiscount - loyaltyDiscount;
+  // Vale-presente: desconta o saldo (junta com cupom, indicação e fidelidade).
+  const [gift, setGift] = useState<GiftApplied | null>(null);
+  const giftDiscount = gift ? Math.min(gift.balanceCents, Math.max(0, priceBeforeGift)) : 0;
+  const finalPrice = priceBeforeGift - giftDiscount;
   // Pagar o procedimento completo (quando liberado no painel) ou só o sinal.
   const allowFull = Boolean(settings.allow_full_payment) && Boolean(settings.deposit_enabled);
   const [payFull, setPayFull] = useState(false);
@@ -270,6 +277,7 @@ export function BookingWizard(props: Props) {
         offerIds,
         referralCode: props.referral?.code ?? null,
         payFull: allowFull && payFull,
+        giftCode: gift?.code ?? null,
         anamnese: anamneseRequired
           ? { answers: { ...anamnese.answers, regioes: anamnese.answers.regioes || selectedNames }, accepted: anamnese.accepted, signedName: anamnese.signedName }
           : undefined,
@@ -360,6 +368,7 @@ export function BookingWizard(props: Props) {
             referralLabel="Desconto por indicação"
             loyaltyDiscount={result.loyaltyDiscountCents}
             loyaltyName={result.loyaltyRewardName}
+            giftDiscount={result.giftDiscountCents}
           />
         </div>
 
@@ -837,6 +846,7 @@ export function BookingWizard(props: Props) {
               referralLabel={refPreview?.kind === "friend" ? "Desconto de amiga indicada" : "Desconto por indicação"}
               loyaltyDiscount={loyaltyDiscount}
               loyaltyName={loyalty?.rewardName ?? null}
+              giftDiscount={giftDiscount}
             />
             {loyalty ? (
               <div className="mt-3">
@@ -859,6 +869,14 @@ export function BookingWizard(props: Props) {
             ) : refPreview && coupon ? (
               <p className="mt-3 text-[12.5px] text-muted">Seu desconto de indicação não acumula com cupom e fica guardado para o próximo agendamento.</p>
             ) : null}
+            <GiftCodeBox
+              slug={business.slug}
+              serviceIds={serviceIds}
+              initialCode={props.giftCode ?? null}
+              applied={gift}
+              discountCents={giftDiscount}
+              onApply={setGift}
+            />
             <div className="mt-5 rounded-2xl border border-dashed border-champagne/70 p-4" data-testid="coupon-box">
               {coupon ? (
                 <div className="flex items-center justify-between gap-3 text-sm">
@@ -1090,6 +1108,7 @@ function Summary({
   referralLabel = "Desconto por indicação",
   loyaltyDiscount = 0,
   loyaltyName = null,
+  giftDiscount = 0,
 }: {
   services: PublicService[];
   slot: Slot;
@@ -1102,6 +1121,8 @@ function Summary({
   /** Presente de fidelidade (valor descontado). */
   loyaltyDiscount?: number;
   loyaltyName?: string | null;
+  /** Vale-presente usado (valor descontado). */
+  giftDiscount?: number;
 }) {
   const extrasPrice = extras.reduce((t, o) => t + o.priceCents, 0);
   const extrasMinutes = extras.reduce((t, o) => t + o.durationMinutes, 0);
@@ -1132,9 +1153,10 @@ function Summary({
           [`🎁 Presente fidelidade${loyaltyName ? ` (${loyaltyName})` : ""}`, `− ${formatMoney(loyaltyDiscount)}`],
         ] as [string, string][])
       : []),
+    ...(giftDiscount > 0 ? ([["🎁 Vale-presente", `− ${formatMoney(giftDiscount)}`]] as [string, string][]) : []),
     [
-      coupon || itemized || referralDiscount > 0 || loyaltyDiscount > 0 ? (itemized ? "Valor total" : "Valor final") : "Valor",
-      formatMoney(Math.max(0, mainPrice + extrasPrice - (coupon ? 0 : referralDiscount + loyaltyDiscount))),
+      coupon || itemized || referralDiscount > 0 || loyaltyDiscount > 0 || giftDiscount > 0 ? (itemized ? "Valor total" : "Valor final") : "Valor",
+      formatMoney(Math.max(0, mainPrice + extrasPrice - (coupon ? 0 : referralDiscount + loyaltyDiscount) - giftDiscount)),
     ],
     ...(professionalName ? ([["Profissional", professionalName]] as [string, string][]) : []),
   ];

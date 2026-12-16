@@ -66,6 +66,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/cupons", label: "Cupons", short: "Cupons", icon: TicketPercent },
   { href: "/admin/indicacoes", label: "Indicações", short: "Indicações", icon: HeartHandshake },
   { href: "/admin/fidelidade", label: "Fidelidade", short: "Fidelidade", icon: Stamp },
+  { href: "/admin/vale-presente", label: "Vale-presente", short: "Vale", icon: Gift, platformOnly: true },
   { href: "/admin/horarios", label: "Horários e bloqueios", short: "Horários", icon: Clock },
   { href: "/admin/agendamento-online", label: "Agendamento Online", short: "Online", icon: Globe },
   { href: "/admin/comunicacao", label: "Comunicação", short: "Mensagens", icon: MessagesSquare },

@@ -16,6 +16,7 @@ import { AnamneseSummary } from "@/components/admin/anamnese-view";
 import type { AnamneseAnswers } from "@/lib/anamnese";
 import { LoyaltyAppointmentBox } from "@/components/admin/loyalty-admin";
 import { NoShowBadge } from "@/components/admin/no-show-badge";
+import { GiftAppointmentBox } from "@/components/admin/gift-admin";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
@@ -334,6 +335,13 @@ export default async function AppointmentPage({ params, searchParams }: { params
           />
         </div>
       ) : null}
+      <div className="mt-5">
+        <GiftAppointmentBox
+          appointmentId={a.id}
+          discountCents={(a as unknown as { gift_card_discount_cents?: number }).gift_card_discount_cents ?? 0}
+          canApply={["pending", "confirmed", "in_progress"].includes(a.status)}
+        />
+      </div>
       {anamnese ? (
         <Card className="mt-5">
           <CardContent>

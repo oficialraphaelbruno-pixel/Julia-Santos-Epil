@@ -78,7 +78,7 @@ await ap.waitForURL(`${BASE}/admin`);
 
 await step("W2", "Painel: lista de espera mostra a cliente; aviso no sininho", async () => {
   await ap.goto(`${BASE}/admin/lista-de-espera`);
-  await ap.getByTestId("waitlist-row").filter({ hasText: "Lívia Espera Teste" }).waitFor();
+  await ap.getByTestId("waitlist-row").filter({ hasText: "Lívia Espera Teste" }).first().waitFor();
   const n = sql(`select count(*) from admin_notifications where business_id='${biz}' and title='Nova cliente na lista de espera' and created_at > now() - interval '5 minutes'`);
   if (n === "0") throw new Error("sem aviso no sininho");
   await ap.screenshot({ path: `${SHOTS}/lista-espera-painel.png` });

@@ -160,8 +160,8 @@ export function GiftOrderForm({
       <label className="flex items-start gap-3 text-[13.5px] leading-relaxed text-ink/80">
         <input type="checkbox" className="mt-1 size-4 accent-[#b68d40]" checked={terms} onChange={(e) => setTerms(e.target.checked)} data-testid="gift-terms" />
         <span>
-          Entendi que o vale vale por {validDays} dias depois do pagamento, é usado no agendamento pelo código, não é trocado por dinheiro e, se for de valor, o saldo que sobrar
-          continua no vale até a validade.
+          Entendi que o vale-presente tem validade de {validDays} dias depois do pagamento, é usado no agendamento pelo código, não é trocado por dinheiro e, se for de
+          valor, o saldo que sobrar continua no vale até a validade.
         </span>
       </label>
 
