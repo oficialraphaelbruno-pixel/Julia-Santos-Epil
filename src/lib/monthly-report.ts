@@ -41,6 +41,20 @@ export interface MonthlyReport {
   giveaways: { title: string; status: string; participants: number }[];
   insights: { views: number; visits: number; bookingClicks: number; whatsappClicks: number; instagramClicks: number; onlineBookings: number; topSources: string[] };
   extras: { label: string; value: string }[];
+  /** Cada receita e despesa do mês, com o que ela é (para a contabilidade). */
+  incomes: { date: string; label: string; method: string; amount: number; refund: boolean }[];
+  expenseItems: { date: string; label: string; amount: number }[];
+}
+
+const METHOD_LABEL: Record<string, string> = {
+  pix: "Pix",
+  dinheiro: "Dinheiro",
+  cartao_credito: "Cartão de crédito",
+  cartao_debito: "Cartão de débito",
+  outros: "Outros",
+};
+function shortDate(iso: string, tz: string) {
+  return new Intl.DateTimeFormat("pt-BR", { timeZone: tz, day: "2-digit", month: "2-digit" }).format(new Date(iso));
 }
 
 function couponLabel(type: string, value: number) {
@@ -59,8 +73,14 @@ export async function buildMonthlyReport(businessId: string, month: string): Pro
   const monthEnd = `${nextMonth(month)}-01`;
 
   const [payments, expenses, appts, events, coupons, giveaways, loyaltyEarned, newClients] = await Promise.all([
-    db.from("payments").select("kind, amount_cents, fee_cents").eq("business_id", businessId).gte("paid_at", from).lt("paid_at", to),
-    db.from("expenses").select("amount_cents").eq("business_id", businessId).gte("paid_at", monthStart).lt("paid_at", monthEnd),
+    db
+      .from("payments")
+      .select("kind, method, amount_cents, fee_cents, paid_at, description, notes, appointment:appointments(service_name, reference_code, client:clients(full_name))")
+      .eq("business_id", businessId)
+      .gte("paid_at", from)
+      .lt("paid_at", to)
+      .order("paid_at"),
+    db.from("expenses").select("amount_cents, description, category, supplier, paid_at").eq("business_id", businessId).gte("paid_at", monthStart).lt("paid_at", monthEnd).order("paid_at"),
     db
       .from("appointments")
       .select("id, client_id, status, source, created_at, starts_at, service_name, price_cents, coupon_id, discount_cents, referral_discount_cents, loyalty_discount_cents")
@@ -84,7 +104,23 @@ export async function buildMonthlyReport(businessId: string, month: string): Pro
       fees += p.fee_cents ?? 0;
     }
   }
-  const expensesPaid = ((expenses.data ?? []) as { amount_cents: number }[]).reduce((t, e) => t + e.amount_cents, 0);
+  const expenseRows = (expenses.data ?? []) as { amount_cents: number; description: string; category: string; supplier: string | null; paid_at: string }[];
+  const expensesPaid = expenseRows.reduce((t, e) => t + e.amount_cents, 0);
+  type P = {
+    kind: string; method: string; amount_cents: number; paid_at: string; description: string | null; notes: string | null;
+    appointment: { service_name: string; reference_code: string; client: { full_name: string } | null } | null;
+  };
+  const incomes = ((payments.data ?? []) as unknown as P[]).map((p) => {
+    const what = p.appointment
+      ? `${p.appointment.service_name} — ${p.appointment.client?.full_name ?? "cliente"}${p.notes ? ` (${p.notes})` : ""}`
+      : (p.description?.trim() || p.notes?.trim() || "Receita avulsa (sem descrição)");
+    return { date: shortDate(p.paid_at, tz), label: what, method: METHOD_LABEL[p.method] ?? p.method, amount: p.amount_cents, refund: p.kind === "estorno" };
+  });
+  const expenseItems = expenseRows.map((e) => ({
+    date: e.paid_at.split("-").reverse().slice(0, 2).join("/"),
+    label: `${e.description}${e.category && e.category !== "Outros" && e.category !== e.description ? ` · ${e.category}` : ""}${e.supplier ? ` · ${e.supplier}` : ""}`,
+    amount: e.amount_cents,
+  }));
   const net = received - refunds - fees;
 
   // Agenda (atendimentos do mês = início dentro do mês)
@@ -185,6 +221,8 @@ export async function buildMonthlyReport(businessId: string, month: string): Pro
         .map(([s, set]) => `${s} (${set.size})`),
     },
     extras: await reportExtras(businessId, from, to),
+    incomes,
+    expenseItems,
   };
 }
 
@@ -235,6 +273,16 @@ export function renderMonthlyReport(r: MonthlyReport) {
         row("Resultado do mês", formatMoney(f.result), true),
         row("Ticket médio por atendimento", formatMoney(r.appointments.ticket)),
       ].join(""),
+    ),
+    section(
+      "🧾 Receitas do mês (detalhe)",
+      r.incomes.length
+        ? r.incomes.map((x) => row(`${x.date} · ${x.refund ? "Estorno · " : ""}${x.method} — ${esc(x.label)}`, `${x.refund ? "− " : ""}${formatMoney(x.amount)}`)).join("")
+        : row("Nenhuma receita registrada no mês", "—"),
+    ),
+    section(
+      "📤 Despesas do mês (detalhe)",
+      r.expenseItems.length ? r.expenseItems.map((x) => row(`${x.date} · ${esc(x.label)}`, `− ${formatMoney(x.amount)}`)).join("") : row("Nenhuma despesa paga no mês", "—"),
     ),
     section(
       "📅 Atendimentos",
@@ -305,7 +353,7 @@ ${kpi("Faturamento", formatMoney(f.received))}${kpi("Atendimentos", n(r.appointm
 </tr></table></td></tr>
 ${body}
 <tr><td style="padding:26px 28px 30px;text-align:center">
-<a href="${SITE_URL}/admin" style="display:inline-block;background:${GOLD};color:#ffffff;text-decoration:none;border-radius:999px;padding:12px 26px;font-size:15px">Abrir o painel</a>
+<a href="${SITE_URL}/admin" target="_blank" rel="noopener" style="display:inline-block;background:${GOLD};color:#ffffff;text-decoration:none;border-radius:999px;padding:12px 26px;font-size:15px">Abrir o painel</a>
 <p style="margin:16px 0 0;font-size:12px;color:#9a8f82">Resumo automático enviado todo dia 1º. Os valores vêm dos registros do painel (agenda, financeiro e insights).</p>
 </td></tr></table></td></tr></table></body></html>`;
 }

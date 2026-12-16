@@ -3,10 +3,11 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { ReportSettings } from "@/components/admin/report-settings";
+import { ReportPreview } from "@/components/admin/report-preview";
 import { Button } from "@/components/ui/button";
 import { requireAdmin } from "@/lib/auth";
 import { todayKey } from "@/lib/format";
-import { buildMonthlyReport, monthLabel, previousMonth, renderMonthlyReport } from "@/lib/monthly-report";
+import { buildMonthlyReport, monthLabel, renderMonthlyReport } from "@/lib/monthly-report";
 
 export const metadata: Metadata = { title: "Resumo do mês" };
 
@@ -21,7 +22,8 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
   const ctx = await requireAdmin({ platformAdmin: true });
   const { mes } = await searchParams;
   const today = todayKey(ctx.business.timezone);
-  const month = /^\d{4}-\d{2}$/.test(mes ?? "") ? mes! : previousMonth(today);
+  // Abre no mês atual (até hoje); o e-mail automático do dia 1º manda o mês anterior fechado.
+  const month = /^\d{4}-\d{2}$/.test(mes ?? "") ? mes! : today.slice(0, 7);
   const report = await buildMonthlyReport(ctx.business.id, month);
   const { data: biz } = await ctx.supabase.from("businesses").select("monthly_report_emails").eq("id", ctx.business.id).maybeSingle();
   const label = monthLabel(month);
@@ -47,13 +49,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         <h2 className="font-display text-xl text-ink first-letter:uppercase">Prévia: {label}</h2>
       </div>
       {report ? (
-        <iframe
-          title="Prévia do resumo"
-          srcDoc={renderMonthlyReport(report)}
-          className="h-[1900px] w-full rounded-3xl border border-line bg-[#f6efe3]"
-          data-sensitive
-          data-testid="report-preview"
-        />
+        <ReportPreview html={renderMonthlyReport(report)} />
       ) : null}
     </>
   );
