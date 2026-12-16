@@ -25,6 +25,7 @@ import { addDaysKey, todayKey } from "@/lib/format";
 import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
 import { findClientByPhoneAndEmail, getLoyaltyRules, loyaltyCardFor } from "@/lib/loyalty";
 import { markWaitlistBooked } from "@/lib/waitlist";
+import { previewGiftCard } from "@/lib/gift-cards";
 import { notifyAdmins } from "@/lib/admin-notify";
 
 export interface Slot {
@@ -107,6 +108,8 @@ export interface BookingCreated {
   /** Presente de fidelidade usado neste agendamento (valor descontado). */
   loyaltyDiscountCents: number;
   loyaltyRewardName: string | null;
+  /** Valor descontado de vale-presente. */
+  giftDiscountCents: number;
 }
 
 export interface ReferralPreview {
@@ -177,6 +180,8 @@ export async function createBookingAction(input: {
   payFull?: boolean;
   /** Ficha de anamnese (quando exigida no painel). */
   anamnese?: unknown;
+  /** Código do vale-presente (VP-XXXX-XXXX). */
+  giftCode?: string | null;
 }): Promise<ActionResult<BookingCreated>> {
   const base = z
     .object({ slug: slugSchema, serviceId: uuid, startsAt: z.iso.datetime({ offset: true }) })
@@ -268,6 +273,13 @@ export async function createBookingAction(input: {
     if (lErr && !lErr.message.includes("FIDELIDADE_")) console.error("[fidelidade] presente não aplicado:", lErr.message);
     loyaltyDiscountCents = typeof disc === "number" ? disc : 0;
   }
+  // Vale-presente: desconta o saldo do vale (junta com cupom, indicação e fidelidade).
+  let giftDiscountCents = 0;
+  if (input.giftCode && /^VP-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(String(input.giftCode).trim())) {
+    const { data: gd, error: gErr } = await db.rpc("gift_card_apply", { p_appointment_id: row.appointment_id, p_code: String(input.giftCode).trim() });
+    if (gErr) console.error("[vale-presente] não aplicado:", gErr.message);
+    giftDiscountCents = typeof gd === "number" ? gd : 0;
+  }
   // Controle de faltas: a partir de N faltas, o agendamento online exige o pagamento completo.
   let noShowFull = false;
   if (settings?.deposit_enabled && (settings.no_show_limit ?? 0) > 0) {
@@ -343,6 +355,7 @@ export async function createBookingAction(input: {
       referralDiscountCents: saved?.referral_discount_cents ?? 0,
       loyaltyDiscountCents,
       loyaltyRewardName: loyaltyDiscountCents > 0 ? (loyaltyRules?.rewardName ?? null) : null,
+      giftDiscountCents,
     },
   };
 }
@@ -498,4 +511,15 @@ export async function joinWaitlistAction(input: z.input<typeof waitlistSchema> &
 function formatDateKeyPt(day: string) {
   const [y, m, d] = day.split("-");
   return `${d}/${m}/${y}`;
+}
+
+/** Prévia do vale-presente na revisão do agendamento. */
+export async function giftCardPreviewAction(slug: string, code: string, serviceIds: string[]) {
+  if (!slugSchema.safeParse(slug).success) return { ok: false as const, error: "Indisponível." };
+  if (!(await checkRateLimit("vale-previa", 15, 600))) return { ok: false as const, error: "Muitas tentativas. Aguarde alguns minutos." };
+  const ids = serviceIdsSchema.safeParse(serviceIds);
+  if (!ids.success) return { ok: false as const, error: "Escolha o procedimento." };
+  const business = await getPublicBusiness(slug);
+  if (!business) return { ok: false as const, error: "Indisponível." };
+  return previewGiftCard(business.id, String(code ?? "").slice(0, 20), ids.data);
 }

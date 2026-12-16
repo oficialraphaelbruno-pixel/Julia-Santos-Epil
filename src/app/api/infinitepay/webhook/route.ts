@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { confirmInfinitePayPayment } from "@/lib/infinitepay";
 import { afterAppointmentChange } from "@/lib/appointment-events";
 import { notifyAppointmentEvent } from "@/lib/admin-notify";
+import { afterGiftPaid, confirmGiftInfinitePay } from "@/lib/gift-cards";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,19 @@ export async function POST(req: Request) {
     });
     if (!r.ok) {
       // Aviso de outro pedido (ex.: venda avulsa) não é erro: responde 200 para não repetir.
-      if (r.reason === "link não encontrado") return NextResponse.json({ success: true, message: "ignorado" });
+      if (r.reason === "link não encontrado") {
+        // Pode ser a venda de um vale-presente.
+        const g = await confirmGiftInfinitePay({
+          orderNsu: str(body.order_nsu),
+          transactionNsu: str(body.transaction_nsu),
+          slug: str(body.invoice_slug) ?? str(body.slug),
+          receiptUrl: str(body.receipt_url),
+        });
+        if (!g) return NextResponse.json({ success: true, message: "ignorado" });
+        if (!g.ok) return NextResponse.json({ success: false, message: "não confirmado" }, { status: 400 });
+        if (g.newlyPaid) after(() => afterGiftPaid(g.id));
+        return NextResponse.json({ success: true, message: null });
+      }
       return NextResponse.json({ success: false, message: r.reason ?? "não confirmado" }, { status: 400 });
     }
     if (r.newlyPaid && r.appointmentId) {
@@ -42,3 +55,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: false, message: "erro ao processar" }, { status: 400 });
   }
 }
+
