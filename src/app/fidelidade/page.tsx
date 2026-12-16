@@ -42,7 +42,7 @@ export default async function LoyaltyPublicPage() {
           <>
             <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted">
               Cuidar de você com a gente vale presente: a cada <b className="text-ink">{rules.required} atendimentos</b>, você ganha uma{" "}
-              <b className="text-ink">{rules.rewardName}</b> ({formatMoney(rules.rewardValueCents)}) no agendamento seguinte.
+              <b className="text-ink">{rules.rewardName}</b> ({formatMoney(rules.rewardValueCents)}) de presente no {rules.required + 1}º.
             </p>
             <div className="mt-6 rounded-3xl border border-champagne/60 bg-cream/50 p-5">
               <LoyaltyStamps required={rules.required} stamps={0} />

@@ -4,7 +4,7 @@ import { formatMoney } from "@/lib/format";
 export function loyaltyRuleLines(r: { required: number; rewardName: string; rewardValueCents: number; validDays: number | null; startDate: string }) {
   const [y, m, d] = r.startDate.split("-");
   return [
-    `A cada ${r.required} atendimentos concluídos a partir de ${d}/${m}/${y}, você ganha 1 ${r.rewardName} de presente (valor de ${formatMoney(r.rewardValueCents)}).`,
+    `A cada ${r.required} atendimentos concluídos a partir de ${d}/${m}/${y}, você ganha 1 ${r.rewardName} de presente no ${r.required + 1}º atendimento (valor de ${formatMoney(r.rewardValueCents)}).`,
     "Cada atendimento concluído vale 1 carimbo, mesmo com vários procedimentos no mesmo dia. Cancelamentos e faltas não contam.",
     `O presente vale num agendamento que inclua a ${r.rewardName} (sozinha, junto com outros procedimentos ou dentro de um combo): o valor dela é descontado.${r.validDays ? ` Ele vale por ${r.validDays} dias depois de completar o cartão.` : ""}`,
     "O presente não junta com cupom de desconto no mesmo agendamento, mas junta com o desconto de indicação.",
