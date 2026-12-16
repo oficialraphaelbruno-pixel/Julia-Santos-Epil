@@ -7,7 +7,7 @@
 
 import { FAQ_LINK_HINT, FAQ_LINK_KEYS, isFaqLinkKey, type FaqLinkKey } from "@/lib/faq-links";
 
-export const MEL_ACTIONS = ["agendar", "horarios", "contato", "whatsapp", "instagram", "novidades", "consultar", "indicar"] as const;
+export const MEL_ACTIONS = ["agendar", "horarios", "contato", "whatsapp", "instagram", "novidades", "consultar", "indicar", "fidelidade"] as const;
 export type MelAction = (typeof MEL_ACTIONS)[number];
 
 export interface MelReply {
@@ -36,6 +36,7 @@ export function buildSystemPrompt(input: {
   today: string;
   visitorName?: string | null;
   referralEnabled?: boolean;
+  loyaltyEnabled?: boolean;
   newsletterOffered?: boolean;
   subscribed?: boolean;
 }) {
@@ -79,7 +80,7 @@ ${input.personality?.trim() ? `- Orientações da dona sobre o seu jeito: ${inpu
 - "whatsapp": quando não souber responder, em casos de saúde ou quando a pessoa quiser falar com a ${input.ownerFirstName}.
 - "instagram": quando falar de novidades, fotos ou resultados.
 - "novidades": quando a pessoa quiser saber de promoções, cupons ou novidades, ou quando você convidar para recebê-las (ela deixa o e-mail).
-- "consultar": quando a cliente já tem agendamento e quer consultar, remarcar ou cancelar.${input.referralEnabled ? `\n- "indicar": quando falar em indicar amigas ou no programa de indicação (o botão gera o link pessoal dela).` : ""}
+- "consultar": quando a cliente já tem agendamento e quer consultar, remarcar ou cancelar.${input.referralEnabled ? `\n- "indicar": quando falar em indicar amigas ou no programa de indicação (o botão gera o link pessoal dela).` : ""}${input.loyaltyEnabled ? `\n- "fidelidade": quando falar em fidelidade, cartão fidelidade, carimbos, presente por frequência ou quantos atendimentos faltam para ganhar o presente (o botão mostra o cartão dela com WhatsApp + e-mail).` : ""}
 Sugira no máximo 2 botões, só quando fizer sentido. Não escreva links nem números de telefone na resposta: os botões fazem isso.
 
 ## Link de apoio (campo "link")

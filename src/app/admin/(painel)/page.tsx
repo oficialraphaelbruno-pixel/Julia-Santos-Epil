@@ -28,6 +28,7 @@ import { whatsappLink, whatsappShareLink } from "@/lib/whatsapp";
 import { daysUntilBirthday } from "@/lib/birthday";
 import { PrivacyToggle } from "@/components/admin/privacy-toggle";
 import { runDepositExpiry } from "@/lib/deposit-expiry";
+import { runAutoComplete } from "@/lib/auto-complete";
 import { renderTemplate, type Templates } from "@/lib/templates";
 import type { AppointmentStatus } from "@/lib/constants";
 
@@ -55,6 +56,7 @@ function birthdaysNeeded(rows: unknown): boolean {
 export default async function DashboardPage() {
   // Sinais vencidos: cancela e libera o horário antes de mostrar o painel.
   await runDepositExpiry();
+  await runAutoComplete(); // fidelidade: conclui atendimentos de dias encerrados (se ligado)
   const ctx = await requireAdmin();
   const tz = ctx.business.timezone;
   const today = todayKey(tz);

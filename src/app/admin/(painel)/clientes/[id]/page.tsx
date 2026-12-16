@@ -22,12 +22,13 @@ import { ageOn, daysUntilBirthday } from "@/lib/birthday";
 import { formatPhone, isAnonymizedPhone } from "@/lib/phone";
 import type { Appointment, Client } from "@/lib/types";
 import type { Templates } from "@/lib/templates";
+import { LoyaltyClientCard, type LoyaltyCardData } from "@/components/admin/loyalty-admin";
 
 export const metadata: Metadata = { title: "Cliente" };
 
 export default async function ClientPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, business, role } = await requireAdmin();
+  const { supabase, business, role, canEdit } = await requireAdmin();
   const tz = business.timezone;
   const { data: client } = await supabase.from("client_overview").select("*").eq("id", id).eq("business_id", business.id).maybeSingle();
   if (!client) notFound();
@@ -52,6 +53,27 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  // Cartão fidelidade (quando o programa está ligado)
+  const [{ data: loyaltyRows }, { data: loyaltyAdj }] = await Promise.all([
+    supabase.rpc("loyalty_status", { p_client_id: id }),
+    supabase.from("loyalty_adjustments").select("delta, reason, created_at").eq("client_id", id).order("created_at", { ascending: false }).limit(10),
+  ]);
+  const ls = ((loyaltyRows ?? []) as {
+    enabled: boolean; visits_required: number; stamps_total: number; card_stamps: number; rewards_available: number;
+    next_reward_expires_at: string | null; rewards_used: number; reward_service_name: string | null;
+  }[])[0];
+  const loyaltyCard: LoyaltyCardData | null =
+    ls?.enabled && ls.reward_service_name
+      ? {
+          required: ls.visits_required,
+          cardStamps: ls.card_stamps,
+          stampsTotal: ls.stamps_total,
+          rewardsAvailable: ls.rewards_available,
+          rewardExpiresAt: ls.next_reward_expires_at,
+          rewardsUsed: ls.rewards_used,
+          rewardName: ls.reward_service_name,
+        }
+      : null;
   const today = todayKey(tz);
   const [{ data: refBy }, { data: refMade }, { data: rewards }, link] = await Promise.all([
     supabase.from("referrals").select("referrer:clients!referrals_business_id_referrer_client_id_fkey(id, full_name)").eq("referred_client_id", id).maybeSingle(),
@@ -198,6 +220,14 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
           </div>
 
           <ClientReferralCard data={referral} phone={c.phone} firstName={c.full_name.split(" ")[0]} tz={tz} expiredIds={expiredRewardIds} />
+          {loyaltyCard && !anonymized ? (
+            <Card>
+              <CardContent>
+                <p className="mb-3 font-display text-lg">Cartão Fidelidade</p>
+                <LoyaltyClientCard clientId={c.id} card={loyaltyCard} adjustments={loyaltyAdj ?? []} canEdit={canEdit("fidelidade")} tz={tz} />
+              </CardContent>
+            </Card>
+          ) : null}
           {lastAnamnese ? (
             <Card>
               <CardContent>

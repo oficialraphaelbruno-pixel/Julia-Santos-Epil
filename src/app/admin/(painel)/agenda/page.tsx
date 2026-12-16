@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CalendarOff, ChevronLeft, ChevronRight, Globe, Plus } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { runDepositExpiry } from "@/lib/deposit-expiry";
+import { runAutoComplete } from "@/lib/auto-complete";
 import { AgendaFilters } from "@/components/admin/agenda-filters";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
@@ -54,6 +55,7 @@ export default async function AgendaPage({
   searchParams: Promise<{ view?: string; data?: string; servico?: string; profissional?: string; status?: string }>;
 }) {
   await runDepositExpiry(); // sinais vencidos: libera os horários
+  await runAutoComplete(); // fidelidade: conclui atendimentos de dias encerrados (se ligado)
   const sp = await searchParams;
   const ctx = await requireAdmin();
   const tz = ctx.business.timezone;

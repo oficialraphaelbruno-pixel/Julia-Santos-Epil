@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/privacidade`, changeFrequency: "yearly", priority: 0.2 },
     { url: `${SITE_URL}/duvidas`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${SITE_URL}/quiz`, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${SITE_URL}/fidelidade`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${SITE_URL}/termos`, changeFrequency: "yearly", priority: 0.2 },
   ];
 }

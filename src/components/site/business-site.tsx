@@ -6,7 +6,7 @@ import { SiteFooter } from "@/components/site/site-footer";
 import { ServiceCard } from "@/components/site/service-card";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { NewsletterForm } from "@/components/site/newsletter-form";
-import { MelWidget, type MelReferralInfo } from "@/components/site/mel-widget";
+import { MelWidget, type MelLoyaltyInfo, type MelReferralInfo } from "@/components/site/mel-widget";
 import { Button } from "@/components/ui/button";
 import { instagramHandle } from "@/lib/faq-content";
 import { businessAddress, type PublicBusiness, type PublicService } from "@/lib/public-data";
@@ -32,7 +32,7 @@ export function BusinessSite({
   services: PublicService[];
   categories: Category[];
   onlineEnabled: boolean;
-  assistant?: { name: string; welcome: string; services: { id: string; name: string }[]; referral: MelReferralInfo | null } | null;
+  assistant?: { name: string; welcome: string; services: { id: string; name: string }[]; referral: MelReferralInfo | null; loyalty?: MelLoyaltyInfo | null } | null;
 }) {
   const bookingHref = `/agendar/${business.slug}`;
   const address = businessAddress(business);
@@ -348,6 +348,7 @@ export function BusinessSite({
           welcome={assistant.welcome}
           services={assistant.services}
           referral={assistant.referral}
+          loyalty={assistant.loyalty}
           ownerName={business.name.split(" ")[0]}
           bookingHref={onlineEnabled ? bookingHref : null}
           whatsappHref={wa}

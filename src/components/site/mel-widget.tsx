@@ -6,12 +6,13 @@ import { CalendarClock, CalendarHeart, BookOpen, CalendarSearch, Check, Gift, Lo
 import { askMelAction, melAvailabilityAction, melContactAction, type MelAvailability } from "@/app/mel/actions";
 import { NewsletterForm } from "@/components/site/newsletter-form";
 import { ReferralLinkBox } from "@/components/site/referral-link-box";
+import { LoyaltyCardLookup } from "@/components/site/loyalty-card-lookup";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { cleanVisitorName, type MelAction } from "@/lib/mel-prompt";
 import { cn } from "@/lib/utils";
 import { FAQ_LINK_LABEL, faqLinkHref, type FaqLinkKey } from "@/lib/faq-links";
 
-type Kind = "askName" | "menu" | "services" | "bookingServices" | "slots" | "contact" | "referral" | "welcomeBack" | "farewell";
+type Kind = "askName" | "menu" | "services" | "bookingServices" | "slots" | "contact" | "referral" | "loyalty" | "welcomeBack" | "farewell";
 interface Msg {
   role: "user" | "assistant";
   content: string;
@@ -35,6 +36,11 @@ interface Remembered {
   serviceId: string | null;
   serviceName: string | null;
 }
+export interface MelLoyaltyInfo {
+  required: number;
+  rewardName: string;
+}
+
 export interface MelReferralInfo {
   rewardLabel: string;
   friendLabel: string | null;
@@ -71,6 +77,7 @@ export function MelWidget({
   welcome,
   services,
   referral,
+  loyalty = null,
   ownerName,
   bookingHref,
   whatsappHref,
@@ -82,6 +89,8 @@ export function MelWidget({
   welcome: string;
   services: MelService[];
   referral: MelReferralInfo | null;
+  /** Programa de Fidelidade ligado (regras básicas para o atalho do menu). */
+  loyalty?: MelLoyaltyInfo | null;
   ownerName: string;
   bookingHref: string | null;
   whatsappHref: string | null;
@@ -321,6 +330,24 @@ export function MelWidget({
           },
         ]
       : []),
+    ...(loyalty
+      ? [
+          {
+            label: "Cartão fidelidade 💮",
+            testId: "mel-menu-fidelidade",
+            run: () =>
+              push(
+                { role: "user", content: "Quero ver meu cartão fidelidade.", local: true },
+                {
+                  role: "assistant",
+                  content: `No nosso Cartão Fidelidade, a cada ${loyalty.required} atendimentos concluídos você ganha uma ${loyalty.rewardName} de presente${greetName}! 💛 Informe o WhatsApp e o e-mail do seu cadastro que eu te mostro seus carimbos:`,
+                  local: true,
+                  kind: "loyalty",
+                },
+              ),
+          },
+        ]
+      : []),
     ...(!subscribed
       ? [
           {
@@ -475,6 +502,8 @@ export function MelWidget({
                       />
                     ) : null}
 
+                    {m.kind === "loyalty" && loyalty ? <LoyaltyCardLookup slug={slug} bookingHref={bookingHref} compact /> : null}
+
                     {m.kind === "referral" && referral ? (
                       <ReferralLinkBox slug={slug} visitorName={visitorName} whatsappHref={whatsappHref} bookingHref={bookingHref} friendLabel={referral.friendLabel} />
                     ) : null}
@@ -504,6 +533,9 @@ export function MelWidget({
                             return referral ? (
                               <ReferralLinkBox key={a} slug={slug} visitorName={visitorName} whatsappHref={whatsappHref} bookingHref={bookingHref} friendLabel={referral.friendLabel} />
                             ) : null;
+                          }
+                          if (a === "fidelidade") {
+                            return loyalty ? <LoyaltyCardLookup key={a} slug={slug} bookingHref={bookingHref} compact /> : null;
                           }
                           if (a === "horarios") {
                             return bookingHref ? (

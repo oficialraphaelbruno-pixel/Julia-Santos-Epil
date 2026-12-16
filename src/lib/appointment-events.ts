@@ -11,6 +11,7 @@ import { formatDate, formatDateTime, formatDuration, formatMoney, formatTime } f
 import { PIX_KEY_TYPE_LABEL, formatPixKey } from "@/lib/pix";
 import { SITE_URL } from "@/lib/env";
 import { formatPhone, isAnonymizedPhone } from "@/lib/phone";
+import { loyaltyCardFor, loyaltyProgressText, notifyLoyaltyReward } from "@/lib/loyalty";
 
 export type AppointmentEvent = "booking" | "confirm" | "cancel" | "reschedule" | "update" | "complete" | "reminder_day_before" | "reminder_2h";
 
@@ -19,6 +20,7 @@ const GOOGLE_STATUSES = ["confirmed", "in_progress", "completed"];
 interface Loaded {
   id: string;
   business_id: string;
+  client_id: string;
   status: string;
   starts_at: string;
   ends_at: string;
@@ -53,7 +55,7 @@ async function load(appointmentId: string) {
   const { data } = await db
     .from("appointments")
     .select(
-      "id, business_id, status, starts_at, ends_at, service_name, price_cents, duration_minutes, reference_code, notes, deposit_cents, deposit_status, deposit_due_at, deposit_full, service:services(pre_care_text, post_care_text), client:clients(full_name, phone, email), business:businesses(name, slug, timezone, logo_url, whatsapp_phone, email, address_line, address_district, address_city, address_state, address_zip)",
+      "id, business_id, client_id, status, starts_at, ends_at, service_name, price_cents, duration_minutes, reference_code, notes, deposit_cents, deposit_status, deposit_due_at, deposit_full, service:services(pre_care_text, post_care_text), client:clients(full_name, phone, email), business:businesses(name, slug, timezone, logo_url, whatsapp_phone, email, address_line, address_district, address_city, address_state, address_zip)",
     )
     .eq("id", appointmentId)
     .maybeSingle();
@@ -208,6 +210,9 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
       ? `Importante: a confirmação do seu horário acontece somente após o pagamento ${a.deposit_full ? "" : "do sinal"}`.trim() +
         `${a.deposit_due_at ? `, até ${formatDateTime(a.deposit_due_at, tz)}` : ""}. Se não for pago no prazo, o horário é liberado automaticamente para outra cliente.`
       : null;
+  // Pós-atendimento: mostra o andamento do Cartão Fidelidade (quando o programa está ligado).
+  const loyaltyCard = key === "orientacoes_pos" ? await loyaltyCardFor(a.client_id).catch(() => null) : null;
+  const loyaltyNote = loyaltyCard ? loyaltyProgressText(loyaltyCard) : null;
   // Orientações pré-procedimento acompanham a confirmação.
   const preCare = (key === "confirmacao" || key === "sinal" || key === "recebido") && a.service?.pre_care_text ? a.service.pre_care_text : null;
 
@@ -236,7 +241,7 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
       businessName: a.business.name,
       logoUrl: a.business.logo_url,
       title: SUBJECTS[key],
-      message: [text, depositNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n"),
+      message: [text, depositNote, loyaltyNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n"),
       details: [
         ["Procedimento", a.service_name],
         ["Data", formatDate(a.starts_at, tz)],
@@ -297,7 +302,7 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
       to: a.client.email,
       subject: `${SUBJECTS[key]} — ${a.business.name}`,
       html,
-      text: `${[text, depositNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n")}${postCareUrl ? `\n\nCuidados e próxima sessão: ${postCareUrl}` : manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
+      text: `${[text, depositNote, loyaltyNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n")}${postCareUrl ? `\n\nCuidados e próxima sessão: ${postCareUrl}` : manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
       replyTo: settings.email_reply_to ?? a.business.email,
       fromName: a.business.name,
     });
@@ -402,6 +407,6 @@ export async function afterAppointmentChange(appointmentId: string, event: Appoi
   await Promise.allSettled([
     syncAppointmentToGoogle(appointmentId),
     notifyAppointment(appointmentId, event, opts),
-    ...(event === "complete" ? [notifyReferralReward(appointmentId)] : []),
+    ...(event === "complete" ? [notifyReferralReward(appointmentId), notifyLoyaltyReward(appointmentId)] : []),
   ]);
 }

@@ -4,6 +4,7 @@
  * só com o que está cadastrado no painel (serviços, regras do agendamento,
  * endereço); o resto vem das perguntas escritas pela dona.
  */
+import { loyaltyRuleLines } from "@/lib/loyalty-text";
 import { formatDuration, formatMoney } from "@/lib/format";
 import { formatPixKey, PIX_KEY_TYPE_LABEL } from "@/lib/pix";
 import { businessAddress, type AddressFields } from "@/lib/address";
@@ -179,6 +180,7 @@ export function assistantKnowledge(input: {
   siteUrl: string;
   bookingPath: string;
   referral?: { rewardLabel: string; friendLabel: string | null; validDays: number | null } | null;
+  loyalty?: { required: number; rewardName: string; rewardValueCents: number; validDays: number | null; startDate: string } | null;
 }) {
   const { business, settings, services, faq } = input;
   const lines: string[] = [];
@@ -241,6 +243,13 @@ export function assistantKnowledge(input: {
     lines.push("\n# Programa de indicação");
     lines.push(
       `Cada cliente tem um link pessoal de indicação (o botão "indicar" gera o link: ela informa o WhatsApp e o e-mail do cadastro). A amiga indicada precisa ser cliente nova (WhatsApp e e-mail ainda não cadastrados)${r.friendLabel ? ` e ganha ${r.friendLabel} no primeiro agendamento` : ""}. Quando a amiga for atendida, quem indicou ganha ${r.rewardLabel} no próximo agendamento online, aplicado automaticamente ao agendar com o mesmo WhatsApp e e-mail do cadastro${r.validDays ? ` (válido por ${r.validDays} dias)` : ""}. Não acumula com cupom e ninguém indica a si mesma.`,
+    );
+  }
+  if (input.loyalty) {
+    lines.push("\n# Programa de Fidelidade (Cartão Fidelidade)");
+    for (const l of loyaltyRuleLines(input.loyalty)) lines.push(`- ${l}`);
+    lines.push(
+      `Para saber quantos carimbos tem e quantos faltam, a cliente usa o botão "fidelidade" (ela informa o WhatsApp e o e-mail do cadastro e vê o cartão na hora) ou a página ${input.siteUrl}/fidelidade. Você não sabe os carimbos de ninguém: nunca diga um número de carimbos por conta própria.`,
     );
   }
   if (input.extraInfo?.trim()) lines.push(`\n# Informações extras\n${input.extraInfo.trim()}`);

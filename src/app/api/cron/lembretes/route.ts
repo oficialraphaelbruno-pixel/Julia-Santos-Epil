@@ -5,6 +5,7 @@ import { notifyAppointment } from "@/lib/appointment-events";
 import { addDaysKey, localToUtcIso, todayKey } from "@/lib/format";
 import { sendReturnReminders } from "@/lib/followup";
 import { expireOverdueDeposits, notifyExpired } from "@/lib/deposit-expiry";
+import { runAutoComplete } from "@/lib/auto-complete";
 
 export const maxDuration = 60;
 
@@ -24,10 +25,11 @@ export async function GET(req: NextRequest) {
   const db = createServiceClient();
   // Sinais vencidos (garantia diária, além da checagem feita no site e no painel).
   await notifyExpired(await expireOverdueDeposits(true));
+  const autoCompleted = await runAutoComplete(true);
   const { data: settings } = await db
     .from("notification_settings")
     .select("business_id, email_reminder_day_before, email_reminder_2h, whatsapp_api_enabled, business:businesses(timezone)");
-  const summary = { vespera: 0, duasHoras: 0 };
+  const summary = { vespera: 0, duasHoras: 0, concluidos: autoCompleted.length };
 
   for (const s of settings ?? []) {
     const tz = (s.business as unknown as { timezone: string }).timezone;

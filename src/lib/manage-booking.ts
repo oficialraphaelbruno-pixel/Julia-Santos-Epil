@@ -15,6 +15,9 @@ export interface ManagedBooking {
   price_cents: number;
   duration_minutes: number;
   clientFirstName: string;
+  clientId: string;
+  /** Presente de fidelidade usado neste agendamento. */
+  loyaltyDiscountCents: number;
   professionalName: string | null;
   business: PublicBusiness;
   settings: PublicSettings;
@@ -37,7 +40,7 @@ export async function getBookingByToken(token: string): Promise<ManagedBooking |
   const { data } = await db
     .from("appointments")
     .select(
-      "id, business_id, reference_code, status, starts_at, ends_at, service_id, service_name, price_cents, duration_minutes, deposit_cents, deposit_full, deposit_status, deposit_due_at, extras, client:clients(full_name), professional:professionals(display_name), business:businesses(slug)",
+      "id, business_id, reference_code, status, starts_at, ends_at, service_id, service_name, price_cents, duration_minutes, deposit_cents, deposit_full, deposit_status, deposit_due_at, extras, client_id, loyalty_discount_cents, client:clients(full_name), professional:professionals(display_name), business:businesses(slug)",
     )
     .eq("manage_token_hash", hashToken(token))
     .maybeSingle();
@@ -62,6 +65,8 @@ export async function getBookingByToken(token: string): Promise<ManagedBooking |
     service_name: data.service_name,
     price_cents: data.price_cents,
     duration_minutes: data.duration_minutes,
+    clientId: data.client_id as string,
+    loyaltyDiscountCents: (data.loyalty_discount_cents as number) ?? 0,
     clientFirstName: ((data.client as unknown as { full_name: string } | null)?.full_name ?? "").split(" ")[0],
     professionalName: (data.professional as unknown as { display_name: string } | null)?.display_name ?? null,
     business,

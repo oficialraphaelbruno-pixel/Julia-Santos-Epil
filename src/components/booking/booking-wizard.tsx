@@ -32,6 +32,8 @@ import {
   getAvailableDaysAction,
   getAvailableSlotsAction,
   lastAnamneseAction,
+  loyaltyPreviewAction,
+  type LoyaltyPreview,
   previewCouponAction,
   previewReferralAction,
   type ReferralPreview,
@@ -48,6 +50,7 @@ import { cn } from "@/lib/utils";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
 import { AnamneseForm, emptyAnamnese, type AnamneseState } from "@/components/booking/anamnese-form";
+import { LoyaltyBanner } from "@/components/booking/loyalty-banner";
 import { anamneseSubmissionSchema, blockingAnswers } from "@/lib/anamnese";
 import type { PublicBusiness, PublicOffer, PublicService, PublicSettings, ReferralInfo } from "@/lib/public-data";
 import type { Category } from "@/lib/types";
@@ -122,6 +125,23 @@ export function BookingWizard(props: Props) {
     setAnamnese((cur) => ({ ...cur, answers: { ...last.answers, regioes: cur.answers.regioes || last.answers.regioes || "" } as unknown as AnamneseState["answers"] }));
     setAnamnesePrefilledAt(last.date);
   }
+  /** Cartão fidelidade da cliente (WhatsApp + e-mail do cadastro). */
+  async function loadLoyalty() {
+    const phone = form.getValues("phone");
+    const email = form.getValues("email") ?? "";
+    const key = `${phone}|${email}`;
+    if (!phone || !email || loyaltyLookup.current === key) return;
+    loyaltyLookup.current = key;
+    setLoyalty(await loyaltyPreviewAction(business.slug, phone, email));
+  }
+  /** Inclui o procedimento do presente e volta para escolher o horário (o tempo do atendimento muda). */
+  function includeLoyaltyReward() {
+    const reward = loyalty ? services.find((s) => s.id === loyalty.rewardServiceId) : null;
+    if (!reward || selected.some((s) => s.id === reward.id)) return;
+    toggleService(reward);
+    setStep(1);
+    setNotice(`Incluímos a ${reward.name} de presente 🎁. Como o atendimento ficou mais longo, escolha de novo o dia e o horário.`);
+  }
   const [privacyOk, setPrivacyOk] = useState(false);
   const depositRequired = Boolean(settings.deposit_enabled);
   const linkCoupon = props.linkCoupon ?? null;
@@ -142,7 +162,13 @@ export function BookingWizard(props: Props) {
   const [refPreview, setRefPreview] = useState<ReferralPreview | null>(null);
   // Desconto de indicação não acumula com cupom
   const referralDiscount = !coupon && refPreview ? refPreview.discountCents : 0;
-  const finalPrice = (coupon ? coupon.finalCents : listPrice) + extrasPrice - referralDiscount;
+  // Fidelidade: presente disponível + procedimento do presente escolhido (não junta com cupom).
+  const [loyalty, setLoyalty] = useState<LoyaltyPreview | null>(null);
+  const loyaltyLookup = useRef("");
+  const loyaltyQualifies = Boolean(loyalty?.rewardAvailable && selected.some((s) => loyalty.qualifyingServiceIds.includes(s.id)));
+  const loyaltyDiscount =
+    !coupon && loyalty && loyaltyQualifies ? Math.min(loyalty.rewardValueCents, Math.max(0, listPrice + extrasPrice - referralDiscount)) : 0;
+  const finalPrice = (coupon ? coupon.finalCents : listPrice) + extrasPrice - referralDiscount - loyaltyDiscount;
   // Pagar o procedimento completo (quando liberado no painel) ou só o sinal.
   const allowFull = Boolean(settings.allow_full_payment) && Boolean(settings.deposit_enabled);
   const [payFull, setPayFull] = useState(false);
@@ -326,6 +352,8 @@ export function BookingWizard(props: Props) {
             extras={chosenOffers}
             referralDiscount={result.referralDiscountCents}
             referralLabel="Desconto por indicação"
+            loyaltyDiscount={result.loyaltyDiscountCents}
+            loyaltyName={result.loyaltyRewardName}
           />
         </div>
 
@@ -695,7 +723,15 @@ export function BookingWizard(props: Props) {
               <Input id="fullName" autoComplete="name" aria-invalid={!!form.formState.errors.fullName} {...form.register("fullName")} />
             </Field>
             <Field label="WhatsApp *" htmlFor="phone" error={form.formState.errors.phone?.message} hint="Com DDD. Ex.: (31) 99999-9999">
-              <Input id="phone" type="tel" inputMode="tel" autoComplete="tel" aria-invalid={!!form.formState.errors.phone} {...form.register("phone")} />
+              <Input
+                id="phone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                aria-invalid={!!form.formState.errors.phone}
+                {...form.register("phone")}
+                onBlurCapture={() => void loadLoyalty()}
+              />
             </Field>
             <Field
               label="E-mail *"
@@ -710,7 +746,10 @@ export function BookingWizard(props: Props) {
                 autoComplete="email"
                 aria-invalid={!!form.formState.errors.email}
                 {...form.register("email")}
-                onBlurCapture={() => void loadLastAnamnese()}
+                onBlurCapture={() => {
+                  void loadLastAnamnese();
+                  void loadLoyalty();
+                }}
               />
             </Field>
             <Field label="Observação (opcional)" htmlFor="message" error={form.formState.errors.message?.message}>
@@ -728,6 +767,15 @@ export function BookingWizard(props: Props) {
                 </span>
               </label>
             </div>
+            {loyalty ? (
+              <LoyaltyBanner
+                loyalty={loyalty}
+                qualifies={loyaltyQualifies}
+                couponApplied={Boolean(coupon)}
+                canInclude={Boolean(services.find((s) => s.id === loyalty.rewardServiceId)) && selected.length < 5}
+                onInclude={includeLoyaltyReward}
+              />
+            ) : null}
             {anamneseRequired ? (
               <AnamneseForm
                 value={{ ...anamnese, answers: { ...anamnese.answers, regioes: anamnese.answers.regioes || selectedNames } }}
@@ -764,7 +812,21 @@ export function BookingWizard(props: Props) {
               extras={chosenOffers}
               referralDiscount={referralDiscount}
               referralLabel={refPreview?.kind === "friend" ? "Desconto de amiga indicada" : "Desconto por indicação"}
+              loyaltyDiscount={loyaltyDiscount}
+              loyaltyName={loyalty?.rewardName ?? null}
             />
+            {loyalty ? (
+              <div className="mt-3">
+                <LoyaltyBanner
+                  loyalty={loyalty}
+                  qualifies={loyaltyQualifies}
+                  couponApplied={Boolean(coupon)}
+                  canInclude={Boolean(services.find((s) => s.id === loyalty.rewardServiceId)) && selected.length < 5}
+                  onInclude={includeLoyaltyReward}
+                  compact
+                />
+              </div>
+            ) : null}
             {refPreview && !coupon ? (
               <p className="mt-3 rounded-2xl bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800" data-testid="referral-discount">
                 {refPreview.kind === "friend"
@@ -997,6 +1059,8 @@ function Summary({
   extras = [],
   referralDiscount = 0,
   referralLabel = "Desconto por indicação",
+  loyaltyDiscount = 0,
+  loyaltyName = null,
 }: {
   services: PublicService[];
   slot: Slot;
@@ -1006,6 +1070,9 @@ function Summary({
   extras?: PublicOffer[];
   referralDiscount?: number;
   referralLabel?: string;
+  /** Presente de fidelidade (valor descontado). */
+  loyaltyDiscount?: number;
+  loyaltyName?: string | null;
 }) {
   const extrasPrice = extras.reduce((t, o) => t + o.priceCents, 0);
   const extrasMinutes = extras.reduce((t, o) => t + o.durationMinutes, 0);
@@ -1030,9 +1097,15 @@ function Summary({
     ...(!coupon && referralDiscount > 0
       ? ([...(itemized ? [] : [["Valor do procedimento", formatMoney(listPrice)]]), [referralLabel, `− ${formatMoney(referralDiscount)}`]] as [string, string][])
       : []),
+    ...(!coupon && loyaltyDiscount > 0
+      ? ([
+          ...(itemized || referralDiscount > 0 ? [] : [["Valor do procedimento", formatMoney(listPrice)]]),
+          [`🎁 Presente fidelidade${loyaltyName ? ` (${loyaltyName})` : ""}`, `− ${formatMoney(loyaltyDiscount)}`],
+        ] as [string, string][])
+      : []),
     [
-      coupon || itemized || referralDiscount > 0 ? (itemized ? "Valor total" : "Valor final") : "Valor",
-      formatMoney(mainPrice + extrasPrice - (coupon ? 0 : referralDiscount)),
+      coupon || itemized || referralDiscount > 0 || loyaltyDiscount > 0 ? (itemized ? "Valor total" : "Valor final") : "Valor",
+      formatMoney(Math.max(0, mainPrice + extrasPrice - (coupon ? 0 : referralDiscount + loyaltyDiscount))),
     ],
     ...(professionalName ? ([["Profissional", professionalName]] as [string, string][]) : []),
   ];

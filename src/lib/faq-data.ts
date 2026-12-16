@@ -3,6 +3,7 @@ import { cache } from "react";
 import { createServiceClient } from "@/lib/supabase/admin";
 import type { FaqItem, FaqService, FaqSettings } from "@/lib/faq-content";
 import { discountText } from "@/lib/coupon-code";
+import { getLoyaltyRules } from "@/lib/loyalty";
 
 export interface AssistantSettings {
   enabled: boolean;
@@ -23,7 +24,7 @@ export function openaiConfigured() {
 /** Dados públicos do FAQ e da assistente (lidos no servidor com a chave secreta). */
 export const getFaqData = cache(async (businessId: string) => {
   const db = createServiceClient();
-  const [faq, services, settings, assistant, referral] = await Promise.all([
+  const [faq, services, settings, assistant, referral, loyaltyRules] = await Promise.all([
     db
       .from("faq_items")
       .select("id, category, question, answer, sort_order, published, link_key")
@@ -56,6 +57,7 @@ export const getFaqData = cache(async (businessId: string) => {
       .select("enabled, reward_type, reward_value, friend_type, friend_value, reward_valid_days")
       .eq("business_id", businessId)
       .maybeSingle(),
+    getLoyaltyRules(businessId),
   ]);
   const ref = referral.data as {
     enabled: boolean;
@@ -77,6 +79,15 @@ export const getFaqData = cache(async (businessId: string) => {
           validDays: ref.reward_valid_days,
         }
       : null,
+    loyalty: loyaltyRules
+      ? {
+          required: loyaltyRules.required,
+          rewardName: loyaltyRules.rewardName,
+          rewardValueCents: loyaltyRules.rewardValueCents,
+          validDays: loyaltyRules.validDays,
+          startDate: loyaltyRules.startDate,
+        }
+      : null,
   };
 });
 
@@ -84,12 +95,13 @@ export type PublicReferral = NonNullable<Awaited<ReturnType<typeof getFaqData>>[
 
 /** Configuração mínima que o site precisa para mostrar o balão da assistente. */
 export async function getPublicAssistant(businessId: string) {
-  const { assistant, services, referral } = await getFaqData(businessId);
+  const { assistant, services, referral, loyalty } = await getFaqData(businessId);
   if (!assistant?.enabled || !openaiConfigured()) return null;
   return {
     name: assistant.name,
     welcome: assistant.welcome_message,
     services: services.map((s) => ({ id: s.id ?? "", name: s.name })).filter((s) => s.id),
     referral,
+    loyalty: loyalty ? { required: loyalty.required, rewardName: loyalty.rewardName } : null,
   };
 }

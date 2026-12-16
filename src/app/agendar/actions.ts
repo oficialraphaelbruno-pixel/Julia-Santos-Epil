@@ -22,6 +22,7 @@ import { SITE_URL } from "@/lib/env";
 import { runDepositExpiry } from "@/lib/deposit-expiry";
 import { anamneseSubmissionSchema, blockingAnswers } from "@/lib/anamnese";
 import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
+import { findClientByPhoneAndEmail, getLoyaltyRules, loyaltyCardFor } from "@/lib/loyalty";
 
 export interface Slot {
   start: string;
@@ -100,6 +101,9 @@ export interface BookingCreated {
   referral: { link: string; rewardLabel: string } | null;
   /** Desconto de indicação aplicado neste agendamento. */
   referralDiscountCents: number;
+  /** Presente de fidelidade usado neste agendamento (valor descontado). */
+  loyaltyDiscountCents: number;
+  loyaltyRewardName: string | null;
 }
 
 export interface ReferralPreview {
@@ -253,6 +257,14 @@ export async function createBookingAction(input: {
     return { ok: false, error: friendlyDbError(error.message), ...(code ? { fieldErrors: { _code: code } } : {}) };
   }
   const row = (data as { appointment_id: string; reference_code: string; status: "pending" | "confirmed" }[])[0];
+  // Fidelidade: presente disponível + procedimento do presente no agendamento (sem cupom) → desconta.
+  let loyaltyDiscountCents = 0;
+  const loyaltyRules = await getLoyaltyRules(business.id);
+  if (loyaltyRules && !input.couponCode) {
+    const { data: disc, error: lErr } = await db.rpc("loyalty_apply", { p_appointment_id: row.appointment_id });
+    if (lErr && !lErr.message.includes("FIDELIDADE_")) console.error("[fidelidade] presente não aplicado:", lErr.message);
+    loyaltyDiscountCents = typeof disc === "number" ? disc : 0;
+  }
   // Pagamento completo: o valor cobrado passa a ser o total (mesmo fluxo do sinal).
   if (input.payFull === true && settings?.allow_full_payment) {
     const { data: a } = await db.from("appointments").select("price_cents, deposit_status").eq("id", row.appointment_id).single();
@@ -311,7 +323,16 @@ export async function createBookingAction(input: {
   }
   return {
     ok: true,
-    data: { reference: row.reference_code, token, status, deposit, referral, referralDiscountCents: saved?.referral_discount_cents ?? 0 },
+    data: {
+      reference: row.reference_code,
+      token,
+      status,
+      deposit,
+      referral,
+      referralDiscountCents: saved?.referral_discount_cents ?? 0,
+      loyaltyDiscountCents,
+      loyaltyRewardName: loyaltyDiscountCents > 0 ? (loyaltyRules?.rewardName ?? null) : null,
+    },
   };
 }
 
@@ -346,4 +367,46 @@ export async function lastAnamneseAction(slug: string, phone: string, email: str
   if (!last) return null;
   const date = new Intl.DateTimeFormat("pt-BR", { timeZone: business.timezone, day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(last.created_at));
   return { answers: last.answers as Record<string, unknown>, date };
+}
+
+export interface LoyaltyPreview {
+  firstName: string;
+  required: number;
+  cardStamps: number;
+  rewardAvailable: boolean;
+  rewardExpiresAt: string | null;
+  rewardServiceId: string;
+  rewardName: string;
+  rewardValueCents: number;
+  rewardBookableOnline: boolean;
+  qualifyingServiceIds: string[];
+}
+
+/**
+ * Cartão fidelidade na hora de agendar: só com WhatsApp E e-mail batendo com o cadastro.
+ * Mostra quantos carimbos a cliente tem e se o presente está disponível.
+ */
+export async function loyaltyPreviewAction(slug: string, phone: string, email: string): Promise<LoyaltyPreview | null> {
+  if (!slugSchema.safeParse(slug).success) return null;
+  if (!(await checkRateLimit("fidelidade-previa", 10, 600))) return null;
+  const business = await getPublicBusiness(slug);
+  if (!business) return null;
+  const rules = await getLoyaltyRules(business.id);
+  if (!rules) return null;
+  const client = await findClientByPhoneAndEmail(business.id, phone, email);
+  if (!client) return null;
+  const card = await loyaltyCardFor(client.id, client.firstName);
+  if (!card) return null;
+  return {
+    firstName: client.firstName,
+    required: card.required,
+    cardStamps: card.cardStamps,
+    rewardAvailable: card.rewardsAvailable > 0,
+    rewardExpiresAt: card.rewardExpiresAt,
+    rewardServiceId: rules.rewardServiceId,
+    rewardName: rules.rewardName,
+    rewardValueCents: rules.rewardValueCents,
+    rewardBookableOnline: rules.rewardBookableOnline,
+    qualifyingServiceIds: rules.qualifyingServiceIds,
+  };
 }

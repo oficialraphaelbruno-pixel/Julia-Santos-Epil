@@ -124,6 +124,21 @@ export default async function LinksPage() {
           </p>
           <p className="text-[12.5px] text-muted">{posLeads ?? 0} e-mail(s) deixados na página de pós-atendimento.</p>
         </section>
+
+        <section className="card-premium space-y-4 p-5 sm:p-6" data-testid="links-fidelidade">
+          <p className="flex items-center gap-2 font-display text-xl text-ink">
+            <HeartHandshake className="size-5 text-gold" /> Cartão Fidelidade (para clientes)
+          </p>
+          <p className="text-[13.5px] text-muted">
+            A cliente informa o WhatsApp e o e-mail do cadastro e vê os carimbos dela, quantos faltam e se tem presente disponível. As regras ficam em Fidelidade.
+          </p>
+          <LinkRow
+            label="Link da página do Cartão Fidelidade"
+            url={`${SITE_URL}/fidelidade`}
+            message={`Oi! 💛 Você sabia que aqui no studio tem Cartão Fidelidade? A cada atendimento você ganha um carimbo e, ao completar o cartão, ganha um presente! Veja os seus carimbos: ${SITE_URL}/fidelidade`}
+            testId="link-fidelidade"
+          />
+        </section>
       </div>
     </>
   );

@@ -14,6 +14,7 @@ import { WhatsAppActions } from "@/components/admin/whatsapp-actions";
 import { PrivacyToggle } from "@/components/admin/privacy-toggle";
 import { AnamneseSummary } from "@/components/admin/anamnese-view";
 import type { AnamneseAnswers } from "@/lib/anamnese";
+import { LoyaltyAppointmentBox } from "@/components/admin/loyalty-admin";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/badge";
@@ -87,6 +88,10 @@ export default async function AppointmentPage({ params, searchParams }: { params
     .order("paid_at");
   // Ficha de anamnese deste agendamento (dados de saúde: só a equipe vê).
   const { data: anamnese } = await ctx.supabase.from("anamneses").select("id, answers, signed_at").eq("appointment_id", a.id).maybeSingle();
+  // Fidelidade: presente usado neste agendamento ou disponível para a cliente.
+  const { data: loyaltyRows } = await ctx.supabase.rpc("loyalty_status", { p_client_id: a.client_id });
+  const loyalty = ((loyaltyRows ?? []) as { enabled: boolean; rewards_available: number; next_reward_expires_at: string | null; reward_service_name: string | null }[])[0];
+  const appt = a as unknown as { loyalty_reward_id: string | null; loyalty_discount_cents: number };
   // Link de pagamento da InfinitePay ainda aberto: o sinal confirma sozinho se a cliente pagar por ele.
   const { data: openLinks } = await ctx.supabase.from("payment_links").select("id").eq("appointment_id", a.id).eq("status", "aberto").limit(1);
   const { data: feeRates } = await ctx.supabase
@@ -305,6 +310,19 @@ export default async function AppointmentPage({ params, searchParams }: { params
         </div>
       </div>
 
+      {loyalty?.reward_service_name && (appt.loyalty_reward_id || (loyalty.enabled && ["pending", "confirmed", "in_progress"].includes(a.status))) ? (
+        <div className="mt-5">
+          <LoyaltyAppointmentBox
+            appointmentId={a.id}
+            applied={Boolean(appt.loyalty_reward_id)}
+            discountCents={appt.loyalty_discount_cents ?? 0}
+            available={loyalty.rewards_available > 0}
+            rewardName={loyalty.reward_service_name}
+            expiresAt={loyalty.next_reward_expires_at}
+            tz={tz}
+          />
+        </div>
+      ) : null}
       {anamnese ? (
         <Card className="mt-5">
           <CardContent>

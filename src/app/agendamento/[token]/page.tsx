@@ -15,6 +15,9 @@ import { googleCalendarTemplateLink } from "@/lib/ics";
 import { eventLocation } from "@/lib/address";
 import { whatsappLink } from "@/lib/whatsapp";
 import { SITE_URL } from "@/lib/env";
+import { loyaltyCardFor } from "@/lib/loyalty";
+import { LoyaltyStamps } from "@/components/site/loyalty-stamps";
+import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Meu agendamento", robots: { index: false, follow: false } };
@@ -39,6 +42,7 @@ export default async function ManageBookingPage({ params }: { params: Promise<{ 
         })
       : null;
   if (deposit) Object.assign(deposit, await getDepositCheckout(b.id));
+  const loyalty = await loyaltyCardFor(b.clientId, b.clientFirstName).catch(() => null);
   const waMsg = `Olá! Sobre meu agendamento ${b.reference_code} (${b.service_name}, ${formatDate(b.starts_at, tz)} às ${formatTime(b.starts_at, tz)}):`;
 
   return (
@@ -58,6 +62,7 @@ export default async function ManageBookingPage({ params }: { params: Promise<{ 
               ["Data", `${formatDate(b.starts_at, tz)} — ${formatLongDate(b.starts_at, tz).split(",")[0]}`],
               ["Horário", `${formatTime(b.starts_at, tz)} às ${formatTime(b.ends_at, tz)}`],
               ["Duração", formatDuration(b.duration_minutes)],
+              ...(b.loyaltyDiscountCents > 0 ? [["🎁 Presente fidelidade", `− ${formatMoney(b.loyaltyDiscountCents)}`]] : []),
               ["Valor", formatMoney(b.price_cents)],
               ...(b.professionalName ? [["Profissional", b.professionalName]] : []),
             ].map(([k, v]) => (
@@ -76,6 +81,21 @@ export default async function ManageBookingPage({ params }: { params: Promise<{ 
             <p className="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800">{b.deposit_full ? "Pagamento recebido. Obrigada! 💛" : "Sinal recebido. Obrigada! 💛"}</p>
           ) : null}
         </div>
+
+        {loyalty ? (
+          <div className="mt-4 rounded-3xl border border-champagne/60 bg-cream/50 p-5" data-testid="manage-loyalty">
+            <p className="text-sm font-medium text-ink">💮 Seu Cartão Fidelidade</p>
+            <LoyaltyStamps className="mt-3" required={loyalty.required} stamps={loyalty.cardStamps} rewardReady={loyalty.rewardsAvailable > 0} size="sm" />
+            <p className="mt-2 text-[13px] text-ink/75">
+              {loyalty.rewardsAvailable > 0
+                ? `Você tem uma ${loyalty.rewardName} de presente! Ela vale num agendamento que inclua a ${loyalty.rewardName}.`
+                : `${loyalty.cardStamps} de ${loyalty.required} carimbos. Cada atendimento concluído vale 1 carimbo.`}{" "}
+              <Link href="/fidelidade" className="underline">
+                Como funciona
+              </Link>
+            </p>
+          </div>
+        ) : null}
 
         {deposit ? (
           <div className="mt-4">

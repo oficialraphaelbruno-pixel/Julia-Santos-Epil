@@ -126,6 +126,7 @@ export async function askMelAction(input: z.input<typeof inputSchema>): Promise<
     siteUrl: SITE_URL,
     bookingPath: `/agendar/${business.slug}`,
     referral: data.referral,
+    loyalty: data.loyalty,
   });
   const system = buildSystemPrompt({
     name: assistant.name,
@@ -137,6 +138,7 @@ export async function askMelAction(input: z.input<typeof inputSchema>): Promise<
     today: formatLongDate(new Date(), tz),
     visitorName: cleanVisitorName(p.data.visitorName),
     referralEnabled: Boolean(data.referral),
+    loyaltyEnabled: Boolean(data.loyalty),
     newsletterOffered: p.data.newsletterOffered,
     subscribed: p.data.subscribed,
   });
