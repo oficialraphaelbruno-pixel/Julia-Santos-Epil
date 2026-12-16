@@ -11,7 +11,7 @@ const emailsSchema = z.array(z.string().trim().toLowerCase().pipe(z.email("E-mai
 
 export async function saveReportEmailsAction(emails: string[]): Promise<ActionResult> {
   try {
-    const ctx = await assertAdmin({ owner: true, area: "financeiro" });
+    const ctx = await assertAdmin({ platformAdmin: true });
     const p = emailsSchema.safeParse(emails.filter((e) => e.trim()));
     if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Confira os e-mails." };
     const { error } = await ctx.supabase.from("businesses").update({ monthly_report_emails: [...new Set(p.data)] }).eq("id", ctx.business.id);
@@ -26,7 +26,7 @@ export async function saveReportEmailsAction(emails: string[]): Promise<ActionRe
 /** Envia agora o resumo do mês escolhido (para todos os e-mails cadastrados). */
 export async function sendReportNowAction(month: string): Promise<ActionResult> {
   try {
-    const ctx = await assertAdmin({ owner: true, area: "financeiro" });
+    const ctx = await assertAdmin({ platformAdmin: true });
     if (!/^\d{4}-\d{2}$/.test(month)) return { ok: false, error: "Mês inválido." };
     const r = await sendMonthlyReport(ctx.business.id, month, { force: true });
     if (!r.ok) return { ok: false, error: r.error };

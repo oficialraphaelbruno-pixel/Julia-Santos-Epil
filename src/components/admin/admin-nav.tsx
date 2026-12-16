@@ -59,7 +59,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/agenda", label: "Agenda", short: "Agenda", icon: CalendarDays },
   { href: "/admin/lista-de-espera", label: "Lista de espera", short: "Espera", icon: BellRing },
   { href: "/admin/insights", label: "Insights do site", short: "Insights", icon: BarChart3 },
-  { href: "/admin/resumo", label: "Resumo do mês", short: "Resumo", icon: FileBarChart, hideWhenLocked: "financeiro" },
+  { href: "/admin/resumo", label: "Resumo do mês", short: "Resumo", icon: FileBarChart, platformOnly: true },
   { href: "/admin/clientes", label: "Clientes", short: "Clientes", icon: Users },
   { href: "/admin/servicos", label: "Serviços", short: "Serviços", icon: Sparkles },
   { href: "/admin/financeiro", label: "Financeiro", short: "Financeiro", icon: Landmark, hideWhenLocked: "financeiro" },

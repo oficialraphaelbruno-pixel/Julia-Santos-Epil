@@ -2,12 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
-import { AreaLockedNotice } from "@/components/admin/area-locked-notice";
 import { ReportSettings } from "@/components/admin/report-settings";
 import { Button } from "@/components/ui/button";
 import { requireAdmin } from "@/lib/auth";
 import { todayKey } from "@/lib/format";
-import { AREA_LABEL } from "@/lib/permissions";
 import { buildMonthlyReport, monthLabel, previousMonth, renderMonthlyReport } from "@/lib/monthly-report";
 
 export const metadata: Metadata = { title: "Resumo do mês" };
@@ -19,15 +17,8 @@ function shift(month: string, delta: number) {
 }
 
 export default async function ReportPage({ searchParams }: { searchParams: Promise<{ mes?: string }> }) {
-  const ctx = await requireAdmin({ owner: true });
-  if (!ctx.canEdit("financeiro")) {
-    return (
-      <>
-        <PageHeader title="Resumo do mês" description="Relatório mensal do studio por e-mail." />
-        <AreaLockedNotice labels={[AREA_LABEL.financeiro]} />
-      </>
-    );
-  }
+  // Só o administrador geral (ADM Supremo) vê e configura o resumo.
+  const ctx = await requireAdmin({ platformAdmin: true });
   const { mes } = await searchParams;
   const today = todayKey(ctx.business.timezone);
   const month = /^\d{4}-\d{2}$/.test(mes ?? "") ? mes! : previousMonth(today);
