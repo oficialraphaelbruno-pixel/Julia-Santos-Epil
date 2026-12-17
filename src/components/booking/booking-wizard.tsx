@@ -54,6 +54,7 @@ import { AnamneseForm, emptyAnamnese, type AnamneseState } from "@/components/bo
 import { LoyaltyBanner } from "@/components/booking/loyalty-banner";
 import { WaitlistBox } from "@/components/booking/waitlist-box";
 import { GiftCodeBox, type GiftApplied } from "@/components/booking/gift-code-box";
+import { needsNightConfirmation } from "@/lib/night-booking";
 import { anamneseSubmissionSchema, blockingAnswers } from "@/lib/anamnese";
 import type { PublicBusiness, PublicOffer, PublicService, PublicSettings, ReferralInfo } from "@/lib/public-data";
 import type { Category } from "@/lib/types";
@@ -186,6 +187,8 @@ export function BookingWizard(props: Props) {
   const signalPreview = Math.round((finalPrice * settings.deposit_percent) / 100);
   // Controle de faltas: cliente com faltas paga o valor completo no agendamento online.
   const [noShowFull, setNoShowFull] = useState(false);
+  // Agendamento fora do horário (à noite para a manhã seguinte): aguarda a confirmação do studio.
+  const [nightNeeded, setNightNeeded] = useState(false);
   const depositPreview = (allowFull && payFull) || (noShowFull && depositRequired) ? finalPrice : signalPreview;
 
   const form = useForm<ClientDetailsInput>({
@@ -350,6 +353,12 @@ export function BookingWizard(props: Props) {
               : "Seu pedido foi registrado e aguarda a confirmação do studio. Você será avisada pelo WhatsApp."}
         </p>
 
+        {result.needsStudioConfirmation ? (
+          <p className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-left text-[14px] text-indigo-900" data-testid="night-booked">
+            🌙 Seu horário está reservado e <b>aguarda a confirmação do studio</b>, porque foi agendado fora do horário de atendimento para a manhã seguinte. Você
+            recebe a confirmação por e-mail.
+          </p>
+        ) : null}
         <div className="mt-8 rounded-3xl border border-line bg-white p-6 text-left shadow-soft">
           <div className="flex items-center justify-between border-b border-line/70 pb-4">
             <span className="text-xs uppercase tracking-[0.2em] text-muted">Número de referência</span>
@@ -736,6 +745,16 @@ export function BookingWizard(props: Props) {
                 }
               }
               setStep(4);
+              if (slot) {
+                setNightNeeded(
+                  needsNightConfirmation(new Date(), slot.start, tz, {
+                    enabled: Boolean(settings.night_confirm_enabled),
+                    start: settings.night_start ?? "21:00",
+                    end: settings.night_end ?? "07:00",
+                    until: settings.night_until ?? "12:00",
+                  }),
+                );
+              }
               setRefPreview(null);
               void previewReferralAction(business.slug, serviceIds, values.phone, values.email ?? "", props.referral?.code).then(setRefPreview);
               if (linkCoupon && linkCouponPending && !coupon) {
@@ -848,6 +867,12 @@ export function BookingWizard(props: Props) {
               loyaltyName={loyalty?.rewardName ?? null}
               giftDiscount={giftDiscount}
             />
+            {nightNeeded ? (
+              <p className="mt-3 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-[13.5px] leading-relaxed text-indigo-900" data-testid="night-notice">
+                🌙 Como você está agendando fora do horário de atendimento para a manhã seguinte, seu horário fica reservado, mas{" "}
+                <b>precisa da confirmação do studio</b>. Você recebe a confirmação por e-mail assim que a {business.name.split(" ")[0]} confirmar.
+              </p>
+            ) : null}
             {loyalty ? (
               <div className="mt-3">
                 <LoyaltyBanner

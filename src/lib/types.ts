@@ -51,6 +51,11 @@ export interface BookingSettings {
   require_anamnese: boolean;
   /** Faltas a partir das quais o agendamento online exige pagamento completo (0 = desligado). */
   no_show_limit?: number;
+  /** Agendamento fora do horário (feito à noite para a manhã seguinte) precisa da confirmação do studio. */
+  night_confirm_enabled?: boolean;
+  night_start?: string;
+  night_end?: string;
+  night_until?: string;
   allow_client_cancel: boolean;
   cancel_min_hours: number;
   allow_client_reschedule: boolean;

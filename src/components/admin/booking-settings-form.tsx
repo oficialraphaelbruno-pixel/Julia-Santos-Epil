@@ -58,11 +58,15 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
       allowFullPayment: settings.allow_full_payment ?? false,
       requireAnamnese: settings.require_anamnese ?? false,
       noShowLimit: settings.no_show_limit ?? 2,
+      nightConfirm: settings.night_confirm_enabled ?? false,
+      nightStart: (settings.night_start ?? "21:00").slice(0, 5),
+      nightEnd: (settings.night_end ?? "07:00").slice(0, 5),
+      nightUntil: (settings.night_until ?? "12:00").slice(0, 5),
       infinitepayHandle: settings.infinitepay_handle ?? "",
     },
   });
   const fixedSlot = form.watch("fixedSlot");
-  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled" | "infinitepayEnabled" | "infinitepayPix" | "allowFullPayment" | "requireAnamnese") => (
+  const sw = (name: "onlineEnabled" | "autoConfirm" | "allowCancel" | "allowReschedule" | "depositEnabled" | "infinitepayEnabled" | "infinitepayPix" | "nightConfirm" | "allowFullPayment" | "requireAnamnese") => (
     <Controller control={form.control} name={name} render={({ field }) => <Switch checked={field.value} onCheckedChange={field.onChange} disabled={!canEdit} />} />
   );
 
@@ -165,6 +169,26 @@ export function BookingSettingsForm({ settings, canEdit }: { settings: BookingSe
         >
           {sw("requireAnamnese")}
         </Toggle>
+      </div>
+
+      <div className="card-premium space-y-3 p-5 sm:p-6" data-testid="night-settings">
+        <Toggle
+          title="Agendamento fora do horário precisa da sua confirmação"
+          description="Quem agenda pelo site à noite ou de madrugada para a manhã seguinte consegue reservar, mas o horário fica aguardando a sua confirmação (mesmo se pagar o sinal). A cliente é avisada antes de concluir."
+        >
+          {sw("nightConfirm")}
+        </Toggle>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Agendado a partir de" htmlFor="bs-night-start">
+            <Input id="bs-night-start" type="time" disabled={!canEdit} {...form.register("nightStart")} />
+          </Field>
+          <Field label="até" htmlFor="bs-night-end">
+            <Input id="bs-night-end" type="time" disabled={!canEdit} {...form.register("nightEnd")} />
+          </Field>
+          <Field label="Para horários da manhã seguinte até" htmlFor="bs-night-until">
+            <Input id="bs-night-until" type="time" disabled={!canEdit} {...form.register("nightUntil")} />
+          </Field>
+        </div>
       </div>
 
       <div className="card-premium space-y-3 p-5 sm:p-6" data-testid="noshow-settings">

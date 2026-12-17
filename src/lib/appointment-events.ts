@@ -22,6 +22,7 @@ interface Loaded {
   id: string;
   business_id: string;
   client_id: string;
+  needs_studio_confirmation: boolean;
   status: string;
   starts_at: string;
   ends_at: string;
@@ -57,7 +58,7 @@ async function load(appointmentId: string) {
   const { data } = await db
     .from("appointments")
     .select(
-      "id, business_id, client_id, status, starts_at, ends_at, service_name, price_cents, duration_minutes, reference_code, notes, deposit_cents, deposit_status, deposit_due_at, deposit_full, service:services(pre_care_text, post_care_text), client:clients(full_name, phone, email), business:businesses(name, slug, timezone, logo_url, whatsapp_phone, email, google_review_url, address_line, address_district, address_city, address_state, address_zip)",
+      "id, business_id, client_id, needs_studio_confirmation, status, starts_at, ends_at, service_name, price_cents, duration_minutes, reference_code, notes, deposit_cents, deposit_status, deposit_due_at, deposit_full, service:services(pre_care_text, post_care_text), client:clients(full_name, phone, email), business:businesses(name, slug, timezone, logo_url, whatsapp_phone, email, google_review_url, address_line, address_district, address_city, address_state, address_zip)",
     )
     .eq("id", appointmentId)
     .maybeSingle();
@@ -212,6 +213,11 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
       ? `Importante: a confirmação do seu horário acontece somente após o pagamento ${a.deposit_full ? "" : "do sinal"}`.trim() +
         `${a.deposit_due_at ? `, até ${formatDateTime(a.deposit_due_at, tz)}` : ""}. Se não for pago no prazo, o horário é liberado automaticamente para outra cliente.`
       : null;
+  // Agendado fora do horário para a manhã seguinte: deixa claro que ainda depende do studio.
+  const nightNote =
+    a.needs_studio_confirmation && a.status === "pending" && (event === "booking" || key === "sinal" || key === "recebido")
+      ? "🌙 Como o agendamento foi feito fora do horário de atendimento para a manhã seguinte, seu horário fica reservado, mas só é confirmado depois que o studio confirmar. Você recebe a confirmação por e-mail."
+      : null;
   // Pós-atendimento: mostra o andamento do Cartão Fidelidade (quando o programa está ligado).
   const loyaltyCard = key === "orientacoes_pos" ? await loyaltyCardFor(a.client_id).catch(() => null) : null;
   const loyaltyNote = loyaltyCard ? loyaltyProgressText(loyaltyCard) : null;
@@ -243,7 +249,7 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
       businessName: a.business.name,
       logoUrl: a.business.logo_url,
       title: SUBJECTS[key],
-      message: [text, depositNote, loyaltyNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n"),
+      message: [text, nightNote, depositNote, loyaltyNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n"),
       details: [
         ["Procedimento", a.service_name],
         ["Data", formatDate(a.starts_at, tz)],
@@ -307,7 +313,7 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
       to: a.client.email,
       subject: `${SUBJECTS[key]} — ${a.business.name}`,
       html,
-      text: `${[text, depositNote, loyaltyNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n")}${postCareUrl ? `\n\nCuidados e próxima sessão: ${postCareUrl}` : manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
+      text: `${[text, nightNote, depositNote, loyaltyNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n")}${postCareUrl ? `\n\nCuidados e próxima sessão: ${postCareUrl}` : manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
       replyTo: settings.email_reply_to ?? a.business.email,
       fromName: a.business.name,
     });

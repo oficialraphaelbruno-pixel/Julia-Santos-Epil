@@ -26,6 +26,7 @@ import { looksMaleName, womenOnlyParagraph } from "@/lib/women-only";
 import { findClientByPhoneAndEmail, getLoyaltyRules, loyaltyCardFor } from "@/lib/loyalty";
 import { markWaitlistBooked } from "@/lib/waitlist";
 import { previewGiftCard } from "@/lib/gift-cards";
+import { needsNightConfirmation } from "@/lib/night-booking";
 import { notifyAdmins } from "@/lib/admin-notify";
 
 export interface Slot {
@@ -110,6 +111,8 @@ export interface BookingCreated {
   loyaltyRewardName: string | null;
   /** Valor descontado de vale-presente. */
   giftDiscountCents: number;
+  /** Feito fora do horário para a manhã seguinte: aguarda a confirmação do studio. */
+  needsStudioConfirmation: boolean;
 }
 
 export interface ReferralPreview {
@@ -280,6 +283,21 @@ export async function createBookingAction(input: {
     if (gErr) console.error("[vale-presente] não aplicado:", gErr.message);
     giftDiscountCents = typeof gd === "number" ? gd : 0;
   }
+  // Agendamento fora do horário (à noite para a manhã seguinte): fica aguardando a confirmação do studio.
+  const nightConfirm = needsNightConfirmation(new Date(), base.data.startsAt, business.timezone, settings
+    ? { enabled: Boolean(settings.night_confirm_enabled), start: settings.night_start ?? "21:00", end: settings.night_end ?? "07:00", until: settings.night_until ?? "12:00" }
+    : null);
+  if (nightConfirm) {
+    await db.from("appointments").update({ needs_studio_confirmation: true, status: "pending", confirmed_at: null }).eq("id", row.appointment_id);
+    after(() =>
+      notifyAdmins(business.id, {
+        kind: "booking",
+        title: "Agendamento fora do horário: confirme",
+        body: `Agendamento ${row.reference_code} feito fora do horário para a manhã seguinte. Ele só fica confirmado depois que você confirmar.`,
+        url: `/admin/agenda/${row.appointment_id}`,
+      }).catch(() => undefined),
+    );
+  }
   // Controle de faltas: a partir de N faltas, o agendamento online exige o pagamento completo.
   let noShowFull = false;
   if (settings?.deposit_enabled && (settings.no_show_limit ?? 0) > 0) {
@@ -356,6 +374,7 @@ export async function createBookingAction(input: {
       loyaltyDiscountCents,
       loyaltyRewardName: loyaltyDiscountCents > 0 ? (loyaltyRules?.rewardName ?? null) : null,
       giftDiscountCents,
+      needsStudioConfirmation: nightConfirm,
     },
   };
 }

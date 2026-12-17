@@ -163,6 +163,11 @@ export default async function AppointmentPage({ params, searchParams }: { params
         </div>
       ) : null}
 
+      {(a as unknown as { needs_studio_confirmation?: boolean }).needs_studio_confirmation && a.status === "pending" ? (
+        <div className="mb-5 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-900" data-testid="night-badge">
+          🌙 Agendado pelo site fora do horário para a manhã seguinte: <b>precisa da sua confirmação</b>. A cliente foi avisada de que o horário só vale depois que você confirmar.
+        </div>
+      ) : null}
       {typeof noShows === "number" && noShows > 0 ? (
         <div className="mb-5">
           <NoShowBadge clientId={a.client.id} count={noShows} limit={nsSettings?.no_show_limit ?? 0} canForgive={false} />

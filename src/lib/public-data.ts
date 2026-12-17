@@ -37,6 +37,10 @@ export type PublicSettings = Pick<
   | "allow_full_payment"
   | "require_anamnese"
   | "no_show_limit"
+  | "night_confirm_enabled"
+  | "night_start"
+  | "night_end"
+  | "night_until"
   | "deposit_provider"
   | "infinitepay_pix"
 >;
@@ -67,7 +71,7 @@ export const getPublicBookingData = cache(async (businessId: string) => {
     db
       .from("booking_settings")
       .select(
-        "online_enabled, intro_text, auto_confirm, min_advance_minutes, max_advance_days, allow_client_cancel, cancel_min_hours, allow_client_reschedule, reschedule_min_hours, cancellation_policy, deposit_enabled, deposit_percent, deposit_deadline_hours, pix_key, pix_key_type, pix_holder_name, pix_bank, pix_city, deposit_instructions, deposit_provider, infinitepay_pix, allow_full_payment, require_anamnese, no_show_limit",
+        "online_enabled, intro_text, auto_confirm, min_advance_minutes, max_advance_days, allow_client_cancel, cancel_min_hours, allow_client_reschedule, reschedule_min_hours, cancellation_policy, deposit_enabled, deposit_percent, deposit_deadline_hours, pix_key, pix_key_type, pix_holder_name, pix_bank, pix_city, deposit_instructions, deposit_provider, infinitepay_pix, allow_full_payment, require_anamnese, no_show_limit, night_confirm_enabled, night_start, night_end, night_until",
       )
       .eq("business_id", businessId)
       .single(),

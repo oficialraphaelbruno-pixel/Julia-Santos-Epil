@@ -55,6 +55,10 @@ const bookingSchema = z.object({
   allowFullPayment: z.boolean().default(false),
   requireAnamnese: z.boolean().default(false),
   noShowLimit: z.coerce.number().int().min(0).max(10).default(2),
+  nightConfirm: z.boolean().default(false),
+  nightStart: z.string().regex(/^\d{2}:\d{2}/, "Horário inválido").default("21:00"),
+  nightEnd: z.string().regex(/^\d{2}:\d{2}/, "Horário inválido").default("07:00"),
+  nightUntil: z.string().regex(/^\d{2}:\d{2}/, "Horário inválido").default("12:00"),
   infinitepayHandle: z.string().trim().max(61).optional().default(""),
 });
 export type BookingSettingsInput = z.input<typeof bookingSchema>;
@@ -87,6 +91,10 @@ export async function saveBookingSettingsAction(input: BookingSettingsInput): Pr
         allow_full_payment: v.allowFullPayment,
         require_anamnese: v.requireAnamnese,
         no_show_limit: v.noShowLimit,
+        night_confirm_enabled: v.nightConfirm,
+        night_start: v.nightStart.slice(0, 5),
+        night_end: v.nightEnd.slice(0, 5),
+        night_until: v.nightUntil.slice(0, 5),
         deposit_percent: v.depositPercent,
         deposit_deadline_hours: v.depositDeadlineHours,
         pix_key: pixKey,
