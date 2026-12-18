@@ -133,7 +133,7 @@ export async function adminSlotsAction(serviceId: string, date: string, excludeI
 
 const paymentSchema = z.object({
   appointmentId: z.uuid(),
-  amount: z.string().refine((v) => (parseMoneyToCents(v) ?? 0) > 0, "Informe o valor recebido"),
+  amount: z.string().optional().default(""),
   discount: z.string().optional().default(""),
   method: z.enum(["pix", "dinheiro", "cartao_credito", "cartao_debito", "outros"]),
   notes: z.string().trim().max(300).optional().default(""),
@@ -169,20 +169,30 @@ export async function registerPaymentAction(input: z.input<typeof paymentSchema>
     const parsed = paymentSchema.safeParse(input);
     if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
     const v = parsed.data;
-    const { data: appt } = await ctx.supabase.from("appointments").select("id, client_id").eq("id", v.appointmentId).maybeSingle();
+    const { data: appt } = await ctx.supabase.from("appointments").select("id, client_id, price_cents").eq("id", v.appointmentId).maybeSingle();
     if (!appt) return { ok: false, error: "Agendamento não encontrado." };
-    const amountCents = parseMoneyToCents(v.amount)!;
+    const amountCents = parseMoneyToCents(v.amount || "0") ?? 0;
+    const discountCents = parseMoneyToCents(v.discount || "0") ?? 0;
+    if (amountCents <= 0 && discountCents <= 0) return { ok: false, error: "Informe o valor recebido (ou o desconto, se a cliente não pagou)." };
+    // Recebido + desconto não pode passar do que falta (ex.: R$ 42 recebidos + R$ 42 de desconto num restante de R$ 42).
+    const remaining = await remainingFor(ctx, appt.id, appt.price_cents);
+    if (amountCents + discountCents > remaining) {
+      return {
+        ok: false,
+        error: `O valor recebido + o desconto (${((amountCents + discountCents) / 100).toFixed(2).replace(".", ",")}) passam do que falta receber (${(remaining / 100).toFixed(2).replace(".", ",")}). Se a cliente não pagou o restante, deixe o valor recebido em 0 e coloque o restante no desconto.`,
+      };
+    }
     const { error } = await ctx.supabase.from("payments").insert({
       business_id: ctx.business.id,
       appointment_id: appt.id,
       client_id: appt.client_id,
       kind: "pagamento",
-      method: v.method,
       amount_cents: amountCents,
-      discount_cents: parseMoneyToCents(v.discount || "0") ?? 0,
-      notes: v.notes || null,
+      discount_cents: discountCents,
+      method: amountCents > 0 ? v.method : "outros",
+      notes: v.notes || (amountCents === 0 ? "Restante dispensado (não entra no caixa)" : null),
       created_by: ctx.userId,
-      ...(await cardFeeFor(ctx, amountCents, v)),
+      ...(amountCents > 0 ? await cardFeeFor(ctx, amountCents, v) : {}),
     });
     if (error) return { ok: false, error: friendlyDbError(error.message) };
     refresh(appt.id);
@@ -279,6 +289,73 @@ export async function setDepositStatusAction(appointmentId: string, status: "dis
     if (error) return { ok: false, error: friendlyDbError(error.message) };
     refresh(a.id);
     return { ok: true, message: status === "dispensado" ? "Sinal dispensado." : "Devolução do sinal registrada." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro." };
+  }
+}
+
+/** Quanto ainda falta receber de um atendimento (valor − recebido − descontos + estornos). */
+async function remainingFor(ctx: Awaited<ReturnType<typeof assertAdmin>>, appointmentId: string, priceCents: number) {
+  const { data } = await ctx.supabase.from("payments").select("kind, amount_cents, discount_cents").eq("appointment_id", appointmentId);
+  const settled = ((data ?? []) as { kind: string; amount_cents: number; discount_cents: number }[]).reduce(
+    (t, p) => t + (p.kind === "pagamento" ? p.amount_cents + p.discount_cents : -p.amount_cents),
+    0,
+  );
+  return Math.max(0, priceCents - settled);
+}
+
+const settleSchema = z.object({
+  appointmentId: z.uuid(),
+  settlement: z.enum(["recebido", "dispensado", "depois"]),
+  method: z.enum(["pix", "dinheiro", "cartao_credito", "cartao_debito", "outros"]).optional().default("pix"),
+});
+
+/**
+ * Concluir o atendimento dizendo o que aconteceu com o restante:
+ * recebido (entra no caixa), dispensado (desconto, não entra no caixa) ou vai pagar depois (fica a receber).
+ */
+export async function completeWithSettlementAction(input: z.input<typeof settleSchema>): Promise<ActionResult> {
+  try {
+    const ctx = await assertAdmin();
+    const p = settleSchema.safeParse(input);
+    if (!p.success) return { ok: false, error: "Dados inválidos." };
+    const v = p.data;
+    const { data: appt } = await ctx.supabase.from("appointments").select("id, client_id, price_cents, status").eq("id", v.appointmentId).maybeSingle();
+    if (!appt) return { ok: false, error: "Agendamento não encontrado." };
+    const remaining = await remainingFor(ctx, appt.id, appt.price_cents);
+    if (remaining > 0 && v.settlement !== "depois") {
+      const received = v.settlement === "recebido";
+      const { error } = await ctx.supabase.from("payments").insert({
+        business_id: ctx.business.id,
+        appointment_id: appt.id,
+        client_id: appt.client_id,
+        kind: "pagamento",
+        method: received ? v.method : "outros",
+        amount_cents: received ? remaining : 0,
+        discount_cents: received ? 0 : remaining,
+        notes: received ? "Restante recebido no atendimento" : "Restante dispensado (cortesia/acerto) — não entra no caixa",
+        created_by: ctx.userId,
+        ...(received ? await cardFeeFor(ctx, remaining, { method: v.method, cardChannel: "tap", cardBrand: "visa", installments: 1 }) : {}),
+      });
+      if (error) return { ok: false, error: friendlyDbError(error.message) };
+    }
+    if (appt.status !== "completed") {
+      const { error } = await ctx.supabase.rpc("admin_set_appointment_status", { p_appointment_id: appt.id, p_status: "completed", p_reason: "" });
+      if (error) return { ok: false, error: friendlyDbError(error.message) };
+      after(() => afterAppointmentChange(appt.id, "complete"));
+    }
+    refresh(appt.id);
+    return {
+      ok: true,
+      message:
+        remaining === 0 || v.settlement === "depois"
+          ? v.settlement === "depois" && remaining > 0
+            ? "Atendimento concluído. O restante ficou em “a receber” no Financeiro."
+            : "Atendimento concluído."
+          : v.settlement === "recebido"
+            ? "Atendimento concluído. Restante registrado."
+            : "Atendimento concluído. Restante dispensado (não entra no caixa).",
+    };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Erro." };
   }

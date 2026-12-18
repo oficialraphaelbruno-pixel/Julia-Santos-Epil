@@ -154,7 +154,18 @@ export default async function AppointmentPage({ params, searchParams }: { params
       </div>
 
       <div className="mb-6">
-        <AppointmentStatusActions id={a.id} status={a.status} />
+        <AppointmentStatusActions
+          id={a.id}
+          status={a.status}
+          remainingCents={Math.max(
+            0,
+            a.price_cents -
+              ((payments ?? []) as { kind: string; amount_cents: number; discount_cents: number }[]).reduce(
+                (t, p) => t + (p.kind === "pagamento" ? p.amount_cents + p.discount_cents : -p.amount_cents),
+                0,
+              ),
+          )}
+        />
       </div>
 
       {a.client.blocked_at ? (

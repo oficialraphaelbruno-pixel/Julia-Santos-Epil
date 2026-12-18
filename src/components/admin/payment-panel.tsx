@@ -82,8 +82,14 @@ export function PaymentPanel({
           <li key={p.id} className="flex items-center gap-3 rounded-xl bg-ivory px-3 py-2 text-sm">
             <Wallet className="size-4 text-gold" />
             <span className="flex-1" data-sensitive>
-              {PAYMENT_METHOD_LABEL[p.method]} · {formatMoney(p.amount_cents)}
-              {p.discount_cents ? ` (desconto ${formatMoney(p.discount_cents)})` : ""}
+              {p.amount_cents === 0 && p.discount_cents ? (
+                <>Restante dispensado · {formatMoney(p.discount_cents)} <span className="text-[12px] text-muted">(não entra no caixa)</span></>
+              ) : (
+                <>
+                  {PAYMENT_METHOD_LABEL[p.method]} · {formatMoney(p.amount_cents)}
+                  {p.discount_cents ? ` (+ desconto ${formatMoney(p.discount_cents)})` : ""}
+                </>
+              )}
               {p.card_channel ? (
                 <span className="block text-[12px] text-muted">
                   {p.card_channel === "link" ? "Link/checkout" : `InfiniteTap${p.card_brand ? ` · ${BRAND_LABEL[p.card_brand]}` : ""}`}
@@ -118,13 +124,16 @@ export function PaymentPanel({
       {open ? (
         <div className="mt-3 space-y-3 rounded-2xl border border-line p-4">
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Valor recebido" htmlFor="pg-amount">
+            <Field label="Valor recebido (entra no caixa)" htmlFor="pg-amount">
               <Input id="pg-amount" inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
             </Field>
-            <Field label="Desconto" htmlFor="pg-disc">
+            <Field label="Desconto (não entra no caixa)" htmlFor="pg-disc">
               <Input id="pg-disc" inputMode="decimal" placeholder="0,00" value={form.discount} onChange={(e) => setForm({ ...form, discount: e.target.value })} />
             </Field>
           </div>
+          <p className="-mt-1 text-[12px] text-muted">
+            Se a cliente <b>não pagou</b> o restante e você dispensou, deixe o valor recebido em <b>0</b> e coloque o restante no desconto.
+          </p>
           <Field label="Forma de pagamento" htmlFor="pg-method">
             <Select id="pg-method" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value as PaymentMethod })}>
               {Object.entries(PAYMENT_METHOD_LABEL).map(([k, v]) => (

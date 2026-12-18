@@ -128,6 +128,7 @@ await step("S4", "Concluir o atendimento envia as orientações pós", async () 
   const id = sql(`select id from appointments where reference_code='${reference}'`);
   await ap.goto(`${BASE}/admin/agenda/${id}`);
   await ap.getByTestId("btn-concluir").click();
+  await ap.getByTestId("settle-dialog").waitFor({ timeout: 2000 }).then(() => ap.getByTestId("settle-pix").click()).catch(() => undefined);
   await ap.getByText("Atendimento concluído.").waitFor();
   const m = await waitMail(clientEmail, /Cuidados após/);
   if (!m.Text.includes(`Evite sol por 24h. (teste ${stamp})`)) throw new Error("texto pós ausente");

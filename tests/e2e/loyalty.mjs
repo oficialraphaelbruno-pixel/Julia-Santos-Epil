@@ -174,6 +174,7 @@ await step("F5", "5º atendimento concluído → e-mail 'Cartão Fidelidade comp
     values ('${biz}', '${prof}', '${other}', '${four.id}', date_trunc('day', now()) - interval '3 days' + interval '2 hours', date_trunc('day', now()) - interval '3 days' + interval '2 hours 20 minutes', 'AG-FQ${stamp}', '${otherName}', 5000, 20, 'confirmed', 'admin') returning id`).split("\n")[0];
   await ap.goto(`${BASE}/admin/agenda/${a}`);
   await ap.getByTestId("btn-concluir").click();
+  await ap.getByTestId("settle-dialog").waitFor({ timeout: 2000 }).then(() => ap.getByTestId("settle-pix").click()).catch(() => undefined);
   await ap.getByText("Atendimento concluído.").first().waitFor();
   const m = await mail(four.email, "Cartão Fidelidade está completo");
   if (!m.Text.includes(rewardName)) throw new Error(m.Text.slice(0, 200));

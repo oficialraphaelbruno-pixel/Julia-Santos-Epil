@@ -282,6 +282,7 @@ await step("P1", "Atendimento concluído: o e-mail de cuidados pós traz o link 
   await ap.waitForURL(`${BASE}/admin`);
   await ap.goto(`${BASE}/admin/agenda/${appt}`);
   await ap.getByTestId("btn-concluir").click();
+  await ap.getByTestId("settle-dialog").waitFor({ timeout: 2000 }).then(() => ap.getByTestId("settle-pix").click()).catch(() => undefined);
   await ap.getByText("Atendimento concluído.").waitFor();
   await ctx.close();
   const mail = await waitMail(`fernanda${stamp}@exemplo.com.br`, "Cuidados após o seu atendimento");

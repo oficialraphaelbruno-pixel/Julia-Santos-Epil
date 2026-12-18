@@ -131,6 +131,7 @@ await step("R6", "Julia conclui o atendimento da amiga: Ana ganha 10% e o histó
   await ap.goto(`${BASE}/admin/agenda/${apptId}`);
   await ap.getByTestId("agendamento-desconto-indicacao").getByText("R$ 10,00").waitFor();
   await ap.getByTestId("btn-concluir").click();
+  await ap.getByTestId("settle-dialog").waitFor({ timeout: 2000 }).then(() => ap.getByTestId("settle-pix").click()).catch(() => undefined);
   await ap.getByText("Atendimento concluído.").waitFor();
   const row = sql(
     `select r.status||'|'||w.status||'|'||w.discount_type||'|'||w.discount_value||'|'||(w.expires_at::date - now()::date) from referrals r join referral_rewards w on w.referral_id=r.id where r.referrer_client_id='${anaId}'`,
