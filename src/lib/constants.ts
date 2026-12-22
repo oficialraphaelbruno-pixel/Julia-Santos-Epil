@@ -68,6 +68,8 @@ export const DB_ERROR_MESSAGES: Record<string, string> = {
   CUPOM_ESGOTADO: "Este cupom já atingiu o limite de usos.",
   CUPOM_JA_UTILIZADO: "Você já utilizou este cupom.",
   CUPOM_NAO_APLICAVEL: "Este cupom não vale para o procedimento escolhido.",
+  CUPOM_FORA_ANIVERSARIO: "O cupom de aniversário vale só para atendimentos na semana (segunda a domingo) do aniversário. Escolha uma data dessa semana ou retire o cupom.",
+  CUPOM_SEM_ANIVERSARIO: "Para usar o cupom de aniversário é preciso ter a data de nascimento no cadastro (ou preenchida na ficha de anamnese).",
   CUPOM_VALOR_MINIMO: "O procedimento escolhido não atinge o valor mínimo do cupom.",
   CLIENTE_BLOQUEADO: "Não foi possível concluir o agendamento online. Por favor, fale com o studio pelo WhatsApp.",
   OFERTA_INDISPONIVEL: "Esta oferta não está mais disponível. Volte e escolha novamente.",

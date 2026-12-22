@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:e2e": "node tests/e2e/run.mjs",
     "admin:create": "node --env-file=.env.local scripts/create-admin.mjs",
-    "test:db": "psql \"postgresql://postgres:postgres@127.0.0.1:54322/postgres\" -q -v ON_ERROR_STOP=1 -f supabase/tests/booking_rules.test.sql",
+    "test:db": "psql \"postgresql://postgres:postgres@127.0.0.1:54322/postgres\" -q -v ON_ERROR_STOP=1 -f supabase/tests/booking_rules.test.sql -f supabase/tests/birthday_coupon.test.sql",
     "test:e2e:fase2": "node tests/e2e/phase2.mjs",
     "test:e2e:sinal": "node tests/e2e/deposit.mjs",
     "test:e2e:consulta": "node tests/e2e/consult.mjs",

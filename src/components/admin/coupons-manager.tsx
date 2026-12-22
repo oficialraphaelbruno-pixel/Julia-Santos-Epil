@@ -22,6 +22,7 @@ export interface CouponRow {
   discount_value: number;
   max_uses: number | null;
   once_per_client: boolean;
+  birthday_week_only: boolean;
   min_price_cents: number;
   valid_from: string | null;
   valid_until: string | null;
@@ -122,7 +123,8 @@ export function CouponsManager({
                   <div>
                     <dt className="text-muted">Regras</dt>
                     <dd>
-                      {c.once_per_client ? "1 uso por cliente" : "Uso livre por cliente"}
+                      {c.once_per_client ? (c.birthday_week_only ? "1 uso por ano" : "1 uso por cliente") : "Uso livre por cliente"}
+                      {c.birthday_week_only ? " · só na semana do aniversário" : ""}
                       {c.min_price_cents ? ` · mín. ${formatMoney(c.min_price_cents)}` : ""}
                       {c.service_ids?.length ? ` · ${c.service_ids.length} serviço(s)` : " · todos os serviços"}
                     </dd>
@@ -207,6 +209,7 @@ function CouponForm({ coupon, services, onDone }: { coupon: CouponRow | null; se
     discountValue: coupon ? (coupon.discount_type === "percent" ? String(coupon.discount_value) : centsToInput(coupon.discount_value)) : "",
     maxUses: coupon?.max_uses ?? "",
     oncePerClient: coupon?.once_per_client ?? true,
+    birthdayWeekOnly: coupon?.birthday_week_only ?? false,
     minPrice: coupon?.min_price_cents ? centsToInput(coupon.min_price_cents) : "",
     validFrom: coupon?.valid_from ?? "",
     validUntil: coupon?.valid_until ?? "",
@@ -257,6 +260,13 @@ function CouponForm({ coupon, services, onDone }: { coupon: CouponRow | null; se
         <label className="flex items-center justify-between gap-4">
           <span>Cada cliente pode usar só 1 vez</span>
           <Switch checked={v.oncePerClient} onCheckedChange={(c) => setV({ ...v, oncePerClient: c })} />
+        </label>
+        <label className="flex items-center justify-between gap-4">
+          <span>
+            <span className="block">Só na semana do aniversário</span>
+            <span className="block text-[12.5px] text-muted">O atendimento precisa ser de segunda a domingo da semana do aniversário. Com “1 vez”, renova a cada ano.</span>
+          </span>
+          <Switch checked={v.birthdayWeekOnly} onCheckedChange={(c) => setV({ ...v, birthdayWeekOnly: c })} data-testid="cupom-aniversario-switch" />
         </label>
         <label className="flex items-center justify-between gap-4">
           <span>Cupom ativo</span>

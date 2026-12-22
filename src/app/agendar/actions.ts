@@ -148,7 +148,7 @@ export interface CouponPreview {
 }
 
 /** Prévia do cupom (não consome o uso; o uso é confirmado ao concluir o agendamento). */
-export async function previewCouponAction(slug: string, serviceIds: string | string[], code: string, phone: string): Promise<ActionResult<CouponPreview>> {
+export async function previewCouponAction(slug: string, serviceIds: string | string[], code: string, phone: string, startsAt?: string): Promise<ActionResult<CouponPreview>> {
   const ids = serviceIdsSchema.safeParse(toIds(serviceIds));
   if (!slugSchema.safeParse(slug).success || !ids.success) return { ok: false, error: "Dados inválidos." };
   const clean = code.trim().toUpperCase().replace(/\s+/g, "");
@@ -166,6 +166,17 @@ export async function previewCouponAction(slug: string, serviceIds: string | str
   const row = (data as { code: string; discount_cents: number; original_cents: number; final_cents: number; error: string | null }[] | null)?.[0];
   if (error || !row) return { ok: false, error: "Não foi possível validar o cupom." };
   if (row.error) return { ok: false, error: friendlyDbError(row.error) };
+  // Cupom de aniversário: cliente já cadastrada é avisada se a data escolhida for fora da semana.
+  const normalized = normalizeBrazilPhone(phone);
+  if (normalized && startsAt && z.iso.datetime({ offset: true }).safeParse(startsAt).success) {
+    const { data: bErr } = await createServiceClient().rpc("coupon_birthday_error", {
+      p_business_id: business.id,
+      p_code: clean,
+      p_phone: normalized,
+      p_starts_at: startsAt,
+    });
+    if (bErr) return { ok: false, error: friendlyDbError(bErr as string) };
+  }
   return { ok: true, data: { code: row.code, discountCents: row.discount_cents, originalCents: row.original_cents, finalCents: row.final_cents } };
 }
 
@@ -247,7 +258,7 @@ export async function createBookingAction(input: {
 
   const { token, hash } = newManageToken();
   const db = createServiceClient();
-  const { data, error } = await db.rpc("create_online_booking_v5", {
+  const { data, error } = await db.rpc("create_online_booking_v6", {
     p_business_id: business.id,
     p_service_ids: ids.data,
     p_starts_at: base.data.startsAt,
@@ -260,6 +271,8 @@ export async function createBookingAction(input: {
     p_coupon_code: input.couponCode ? String(input.couponCode).slice(0, 30) : null,
     p_offer_ids: offers.ids.length ? offers.ids : null,
     p_referral_code: cleanReferralCode(input.referralCode ?? null),
+    // Cliente nova: a data de nascimento da ficha vale para o cupom de aniversário.
+    p_birthday: /^\d{4}-\d{2}-\d{2}$/.test(String(anamnese?.answers.nascimento ?? "")) ? String(anamnese?.answers.nascimento) : null,
   });
 
   if (error) {

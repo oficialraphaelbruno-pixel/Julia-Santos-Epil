@@ -760,7 +760,7 @@ export function BookingWizard(props: Props) {
               if (linkCoupon && linkCouponPending && !coupon) {
                 setLinkCouponPending(false);
                 setApplyingCoupon(true);
-                const r = await previewCouponAction(business.slug, serviceIds, linkCoupon.code, values.phone);
+                const r = await previewCouponAction(business.slug, serviceIds, linkCoupon.code, values.phone, slot?.start);
                 setApplyingCoupon(false);
                 if (r.ok && r.data) {
                   setCoupon(r.data);
@@ -947,7 +947,7 @@ export function BookingWizard(props: Props) {
                       data-testid="apply-coupon"
                       onClick={async () => {
                         setApplyingCoupon(true);
-                        const r = await previewCouponAction(business.slug, serviceIds, couponInput, form.getValues("phone"));
+                        const r = await previewCouponAction(business.slug, serviceIds, couponInput, form.getValues("phone"), slot?.start);
                         setApplyingCoupon(false);
                         if (r.ok && r.data) {
                           setCoupon(r.data);
