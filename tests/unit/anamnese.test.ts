@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { anamneseAlerts, anamneseAnswersSchema, ageFrom, blockingAnswers, HEALTH_QUESTIONS, AESTHETIC_QUESTIONS } from "@/lib/anamnese";
 
 const allNo = Object.fromEntries([...HEALTH_QUESTIONS, ...AESTHETIC_QUESTIONS].map((q) => [q.key, "nao"]));
-const base = { ...allNo, sensibilidade: "media" };
+const base = { ...allNo, sensibilidade: "media", nascimento: "1994-03-08" };
 
 describe("ficha de anamnese", () => {
   it("aceita tudo Não e exige a sensibilidade", () => {
     expect(anamneseAnswersSchema.safeParse(base).success).toBe(true);
     expect(anamneseAnswersSchema.safeParse({ ...allNo }).success).toBe(false);
+  });
+  it("exige a data de nascimento", () => {
+    for (const nascimento of [undefined, "", "2999-01-01", "1800-01-01"]) expect(anamneseAnswersSchema.safeParse({ ...base, nascimento }).success).toBe(false);
   });
   it("Sim com 'Qual' exige o detalhe", () => {
     expect(anamneseAnswersSchema.safeParse({ ...base, alergia: "sim" }).success).toBe(false);

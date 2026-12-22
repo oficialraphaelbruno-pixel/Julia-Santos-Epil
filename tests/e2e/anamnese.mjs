@@ -85,9 +85,11 @@ await step("A1", "Ficha aparece; sem responder não conclui; 'Sim' abre o 'Qual'
   await p.getByTestId("anamnese-aceite").check();
   await p.getByTestId("anamnese-assinatura").fill("Fernanda Anamnese Teste");
   await p.getByRole("button", { name: "Revisar agendamento" }).click();
+  await p.getByText("Informe sua data de nascimento").waitFor();
+  await p.getByTestId("anamnese-nascimento").fill("1994-03-08");
+  await p.getByRole("button", { name: "Revisar agendamento" }).click();
   await p.getByText("Conte qual").first().waitFor();
   await p.getByTestId("anamnese-alergia-qual").fill("cera de mel");
-  await p.getByTestId("anamnese-nascimento").fill("1994-03-08");
   await p.getByTestId("anamnese-form").screenshot({ path: `${SHOTS}/anamnese-ficha.png` });
   await p.getByRole("button", { name: "Revisar agendamento" }).click();
   await p.getByTestId("booking-summary").waitFor({ timeout: 10000 });

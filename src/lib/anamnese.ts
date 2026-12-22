@@ -70,7 +70,11 @@ const yesNo = z.enum(["sim", "nao"], { message: "Responda Sim ou Não" });
 const detail = z.string().trim().max(300).optional().default("");
 
 const shape: Record<string, z.ZodTypeAny> = {
-  nascimento: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")]).optional().default(""),
+  // Obrigatória: é ela que alimenta o cupom e a mensagem de aniversário.
+  nascimento: z
+    .string({ message: "Informe sua data de nascimento" })
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Informe sua data de nascimento")
+    .refine((v) => v >= "1900-01-01" && v < new Date().toISOString().slice(0, 10), "Confira a data de nascimento"),
   profissao: z.string().trim().max(80).optional().default(""),
   metodos: z.array(z.enum(["cera_quente", "cera_fria", "lamina", "laser"])).max(4).optional().default([]),
   regioes: z.string().trim().max(300).optional().default(""),

@@ -141,8 +141,9 @@ export function AnamneseForm({
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-gold-dark">Dados pessoais</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-[13px] font-medium text-ink/80">
-            Data de nascimento {age !== null ? <span className="font-normal text-muted">({age} anos)</span> : null}
-            <Input type="date" className="mt-1" value={String(a.nascimento ?? "")} max={todayKey} onChange={(e) => set("nascimento", e.target.value)} data-testid="anamnese-nascimento" />
+            Data de nascimento * {age !== null ? <span className="font-normal text-muted">({age} anos)</span> : null}
+            <Input type="date" className="mt-1" value={String(a.nascimento ?? "")} max={todayKey} onChange={(e) => set("nascimento", e.target.value)} data-testid="anamnese-nascimento" aria-invalid={Boolean(errors.nascimento)} />
+            {errors.nascimento ? <span className="mt-1 block text-[13px] font-normal text-rose-600">{errors.nascimento}</span> : null}
           </label>
           <label className="text-[13px] font-medium text-ink/80">
             Profissão
