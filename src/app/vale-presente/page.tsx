@@ -29,7 +29,7 @@ export default async function GiftPage() {
         <h1 className="mt-4 text-4xl leading-tight text-ink sm:text-5xl" data-testid="gift-title">
           {campaign?.headline || "Vale-presente"} {t.emoji}
         </h1>
-        {settings && (settings.amounts.length || settings.services.length) ? (
+        {settings && settings.services.length ? (
           <>
             <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted">
               Presenteie alguém especial com um momento de cuidado. O vale chega por e-mail na hora em que o pagamento é confirmado, com o código para agendar pelo site.
@@ -37,7 +37,6 @@ export default async function GiftPage() {
             <div className="mt-10">
               <GiftOrderForm
                 slug={business.slug}
-                amounts={settings.amounts}
                 services={settings.services}
                 campaigns={settings.campaigns}
                 validDays={settings.validDays}

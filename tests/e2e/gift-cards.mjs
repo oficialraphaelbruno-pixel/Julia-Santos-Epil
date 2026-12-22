@@ -87,6 +87,11 @@ const svc = sql(`select id from services where business_id='${biz}' and status='
 const svcName = sql(`select name from services where id='${svc}'`);
 const svcPrice = Number(sql(`select price_cents from services where id='${svc}'`));
 
+const svc2 = sql(`select id from services where business_id='${biz}' and status='active' and show_online and id<>'${svc}' order by sort_order desc limit 1`);
+const svc2Name = sql(`select name from services where id='${svc2}'`);
+const svc2Price = Number(sql(`select price_cents from services where id='${svc2}'`));
+sql(`update gift_card_settings set service_ids = '{}' where business_id='${biz}'`);
+sql(`update appointments set status='cancelled' where reference_code like 'AG-VP%' and status='confirmed'`);
 const browser = await chromium.launch();
 async function login(email) {
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
@@ -100,14 +105,15 @@ async function login(email) {
 }
 
 const adm = await login(PLATFORM);
-await step("V1", "ADM Supremo: liga o vale (R$ 50 e R$ 100 + procedimento) e cria a campanha de Natal", async () => {
+await step("V1", "ADM Supremo: liga o vale (dois procedimentos) e cria a campanha de Natal", async () => {
   await adm.goto(`${BASE}/admin/vale-presente`);
   const form = adm.getByTestId("gift-settings");
   const sw = form.getByTestId("gift-enabled");
   if ((await sw.getAttribute("aria-checked")) !== "true") await sw.click();
-  await adm.getByTestId("gift-amounts-input").fill("50,00; 100,00");
   const box = form.locator("label").filter({ hasText: svcName }).locator("input[type=checkbox]");
   if (!(await box.isChecked())) await box.check();
+  const box2 = form.locator("label").filter({ hasText: svc2Name }).locator("input[type=checkbox]").first();
+  if (!(await box2.isChecked())) await box2.check();
   await adm.getByTestId("gift-settings-save").click();
   await adm.getByText("Vale-presente salvo e ativo no site.").first().waitFor();
   sql(`delete from gift_card_campaigns where business_id='${biz}'`);
@@ -118,8 +124,8 @@ await step("V1", "ADM Supremo: liga o vale (R$ 50 e R$ 100 + procedimento) e cri
   await adm.getByText("Campanha salva.").first().waitFor();
   await adm.getByTestId("gc-row").filter({ hasText: "Natal" }).getByText("No ar agora").waitFor();
   sql(`insert into gift_card_campaigns (business_id, name, theme, sort_order) values ('${biz}', 'Mês das Mulheres', 'mulheres', 9)`);
-  const row = sql(`select enabled || '|' || array_to_string(amounts, ',') from gift_card_settings where business_id='${biz}'`);
-  if (row !== "true|5000,10000") throw new Error(row);
+  const row = sql(`select enabled || '|' || (cardinality(service_ids) >= 2) from gift_card_settings where business_id='${biz}'`);
+  if (row !== "true|true") throw new Error(row);
   return row;
 });
 
@@ -141,10 +147,10 @@ await step("V3", "Compra no site (R$ 100, Pix): pedido criado, Pix da chave do s
   const p = await ctx.newPage();
   await p.goto(`${BASE}/vale-presente`);
   await p.getByTestId("gift-form").waitFor();
-  await p.getByTestId("gift-custom").click();
-  await p.getByTestId("gift-custom-value").fill("5,00");
-  if (!(await p.getByTestId("gift-submit").isDisabled())) throw new Error("aceitou valor abaixo do mínimo");
-  await p.getByTestId("gift-custom-value").fill("100,00");
+  const list = p.getByTestId("gift-services");
+  await list.getByRole("button", { name: svcName }).first().click();
+  await list.getByRole("button", { name: svc2Name }).first().click();
+  await p.getByTestId("gift-total").getByText("2 procedimentos").waitFor();
   await p.getByTestId("gift-recipient-name").fill("Beatriz Presenteada");
   await p.getByTestId("gift-recipient-email").fill(recipient);
   await p.getByTestId("gift-message").fill("Feliz Natal, amiga! Você merece. 💛");
@@ -163,7 +169,7 @@ await step("V3", "Compra no site (R$ 100, Pix): pedido criado, Pix da chave do s
   await p.screenshot({ path: `${SHOTS}/vale-pedido.png`, fullPage: true });
   await ctx.close();
   const row = sql(`select status || '|' || amount_cents || '|' || theme || '|' || (pix_informed_at is not null) from gift_cards where id='${pixOrder}'`);
-  if (row !== "aguardando|10000|natal|true") throw new Error(row);
+  if (row !== `aguardando|${svcPrice + svc2Price}|natal|true`) throw new Error(row);
   return row;
 });
 
@@ -176,7 +182,7 @@ await step("V4", "Julia confere o Pix e libera: vale ativo, receita no Financeir
   await p.getByText("Pagamento confirmado").first().waitFor();
   pixCode = sql(`select code from gift_cards where id='${pixOrder}'`);
   const st = sql(`select status from gift_cards where id='${pixOrder}'`);
-  const pay = sql(`select count(*) from payments where description like 'Vale-presente ${pixCode}%' and amount_cents=10000`);
+  const pay = sql(`select count(*) from payments where description like 'Vale-presente ${pixCode}%' and amount_cents=${svcPrice + svc2Price}`);
   if (st !== "ativo" || pay !== "1") throw new Error(`${st} ${pay}`);
   const m = await mail(recipient, "te deu um vale-presente");
   if (!m.HTML.includes(pixCode) || !m.HTML.includes("Feliz Natal, amiga!")) throw new Error("e-mail sem código/mensagem");
@@ -190,8 +196,15 @@ await step("V5", "Compra no cartão (procedimento) pela InfinitePay: libera sozi
   const ctx = await browser.newContext({ ...devices["iPhone 13"], locale: "pt-BR" });
   const p = await ctx.newPage();
   await p.goto(`${BASE}/vale-presente`);
-  await p.getByTestId("gift-kind-procedimento").click();
-  await p.getByTestId("gift-services").getByRole("button", { name: new RegExp(svcName) }).click();
+  // Limite de 8 horas: com a lista toda liberada no painel local, marca tudo o que der.
+  sql(`update gift_card_settings set service_ids = (select array_agg(id) from services where business_id='${biz}' and status='active') where business_id='${biz}'`);
+  await p.reload();
+  const all = p.getByTestId("gift-services").getByRole("button");
+  for (let i = 0; i < (await all.count()); i++) if (await all.nth(i).isEnabled()) await all.nth(i).click();
+  const mins = Number(sql(`select sum(duration_minutes) from services where business_id='${biz}' and status='active'`));
+  if (mins > 480 && !(await p.getByTestId("gift-services").locator("button:disabled").count())) throw new Error("passou de 8 horas");
+  await p.reload();
+  await p.getByTestId("gift-services").getByRole("button", { name: new RegExp(svcName) }).first().click();
   await p.getByTestId("gift-recipient-name").fill("Carla Cartão");
   await p.getByTestId("gift-buyer-name").fill("Diana Compradora");
   await p.getByTestId("gift-buyer-phone").fill("(31) 98877-1122");
@@ -233,12 +246,12 @@ await step("V6", "Agendamento com ?vale=: o vale entra sozinho na revisão e des
   await p.getByText("Agendamento realizado com sucesso! ✨").waitFor({ timeout: 20000 });
   const ref = (await p.getByTestId("booking-reference").innerText()).trim();
   await ctx.close();
-  const used = Math.min(10000, svcPrice);
+  const used = svcPrice;
   const row = sql(`select a.gift_card_discount_cents || '|' || g.balance_cents from appointments a, gift_cards g where a.reference_code='${ref}' and g.code='${pixCode}'`);
-  if (row !== `${used}|${10000 - used}`) throw new Error(row);
+  if (row !== `${used}|${svcPrice + svc2Price - used}`) throw new Error(row);
   sql(`update appointments set status='cancelled' where reference_code='${ref}'`);
   const back = sql(`select balance_cents || '|' || status from gift_cards where code='${pixCode}'`);
-  if (back !== "10000|ativo") throw new Error(`não devolveu: ${back}`);
+  if (back !== `${svcPrice + svc2Price}|ativo`) throw new Error(`não devolveu: ${back}`);
   return `${ref}: −${(used / 100).toFixed(2)}, cancelado devolve o saldo`;
 });
 
@@ -258,7 +271,7 @@ await step("V7", "Painel do agendamento: usar e remover o vale", async () => {
   const r = sql(`select price_cents || '|' || (select balance_cents from gift_cards where code='${pixCode}') from appointments where id='${a}'`);
   sql(`update appointments set status='cancelled' where id='${a}'`);
   await p.context().close();
-  if (r !== "6000|10000") throw new Error(r);
+  if (r !== `6000|${svcPrice + svc2Price}`) throw new Error(r);
   return "aplicar/remover ok";
 });
 

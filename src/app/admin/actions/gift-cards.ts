@@ -19,8 +19,7 @@ function refresh(id?: string) {
 
 const settingsSchema = z.object({
   enabled: z.boolean(),
-  amounts: z.array(z.string()).max(8),
-  serviceIds: z.array(z.uuid()).max(30),
+  serviceIds: z.array(z.uuid()).max(200),
   validDays: z.coerce.number().int().min(30, "Mínimo 30 dias").max(730, "Máximo 730 dias"),
 });
 
@@ -30,9 +29,7 @@ export async function saveGiftSettingsAction(input: z.input<typeof settingsSchem
     const ctx = await assertAdmin({ platformAdmin: true });
     const p = settingsSchema.safeParse(input);
     if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Confira os campos.", fieldErrors: zodFieldErrors(p.error.issues) };
-    const amounts = [...new Set(p.data.amounts.map((a) => parseMoneyToCents(a)).filter((a): a is number => a !== null))].sort((a, b) => a - b);
-    if (amounts.some((a) => a < 1000 || a > 500000)) return { ok: false, error: "Use valores entre R$ 10,00 e R$ 5.000,00.", fieldErrors: { amounts: "Valor fora do limite" } };
-    if (p.data.enabled && !amounts.length && !p.data.serviceIds.length) return { ok: false, error: "Cadastre pelo menos um valor ou um procedimento." };
+    if (p.data.enabled && !p.data.serviceIds.length) return { ok: false, error: "Marque pelo menos um procedimento." };
     const db = createServiceClient();
     const { data: svcs } = p.data.serviceIds.length
       ? await db.from("services").select("id").eq("business_id", ctx.business.id).in("id", p.data.serviceIds)
@@ -42,7 +39,6 @@ export async function saveGiftSettingsAction(input: z.input<typeof settingsSchem
       .upsert({
         business_id: ctx.business.id,
         enabled: p.data.enabled,
-        amounts,
         service_ids: ((svcs ?? []) as { id: string }[]).map((s) => s.id),
         valid_days: p.data.validDays,
         updated_at: new Date().toISOString(),

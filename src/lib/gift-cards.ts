@@ -19,8 +19,7 @@ export interface GiftCampaign {
 }
 export interface GiftSettings {
   enabled: boolean;
-  amounts: number[];
-  services: { id: string; name: string; price_cents: number }[];
+  services: { id: string; name: string; price_cents: number; duration_minutes: number }[];
   validDays: number;
   campaigns: GiftCampaign[];
 }
@@ -28,14 +27,14 @@ export interface GiftSettings {
 /** Configuração pública do vale-presente (null = desligado). Campanhas ativas e dentro do período. */
 export const getGiftSettings = cache(async (businessId: string, tz = "America/Sao_Paulo"): Promise<GiftSettings | null> => {
   const db = createServiceClient();
-  const { data: s } = await db.from("gift_card_settings").select("enabled, amounts, service_ids, valid_days").eq("business_id", businessId).maybeSingle();
+  const { data: s } = await db.from("gift_card_settings").select("enabled, service_ids, valid_days").eq("business_id", businessId).maybeSingle();
   if (!s?.enabled) return null;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
   const ids = (s.service_ids as string[]) ?? [];
   const [{ data: svcs }, { data: camps }] = await Promise.all([
     ids.length
-      ? db.from("services").select("id, name, price_cents").eq("business_id", businessId).eq("status", "active").in("id", ids).order("sort_order")
-      : Promise.resolve({ data: [] as { id: string; name: string; price_cents: number }[] }),
+      ? db.from("services").select("id, name, price_cents, duration_minutes").eq("business_id", businessId).eq("status", "active").in("id", ids).order("sort_order")
+      : Promise.resolve({ data: [] as { id: string; name: string; price_cents: number; duration_minutes: number }[] }),
     db
       .from("gift_card_campaigns")
       .select("id, name, theme, headline, default_message, starts_on, ends_on")
@@ -49,8 +48,7 @@ export const getGiftSettings = cache(async (businessId: string, tz = "America/Sa
     .map(({ id, name, theme, headline, default_message }) => ({ id, name, theme, headline, default_message }));
   return {
     enabled: true,
-    amounts: ((s.amounts as number[]) ?? []).filter((a) => a >= 1000).sort((a, b) => a - b),
-    services: (svcs ?? []) as { id: string; name: string; price_cents: number }[],
+    services: (svcs ?? []) as GiftSettings["services"],
     validDays: s.valid_days as number,
     campaigns,
   };
@@ -185,7 +183,7 @@ export function renderGiftEmail(g: GiftCardRow, business: { name: string; slug: 
 </td></tr>
 <tr><td style="padding:0 28px 8px;text-align:center">
   <a href="${bookUrl}" style="display:inline-block;background:${t.accent};color:#ffffff;text-decoration:none;border-radius:999px;padding:13px 28px;font-size:15px">Agendar com o vale</a>
-  <p style="margin:14px 0 0;font-size:13px;color:#6b6157;line-height:1.5">Para usar, é só agendar pelo site e digitar o código <b>${g.code}</b> na revisão do agendamento${g.kind === "procedimento" ? `, incluindo ${esc(g.service_name ?? "o procedimento")}` : ""}. O valor é descontado na hora.</p>
+  <p style="margin:14px 0 0;font-size:13px;color:#6b6157;line-height:1.5">Para usar, é só agendar pelo site e digitar o código <b>${g.code}</b> na revisão do agendamento${g.kind === "procedimento" ? `, incluindo ${esc(g.service_name ?? "o procedimento")} (no mesmo dia ou separados)` : ""}. O valor é descontado na hora.</p>
 </td></tr>
 <tr><td style="padding:18px 28px 26px;text-align:center;font-size:12px;color:#9a8f82">${esc(business.name)}${business.whatsapp_phone ? ` · WhatsApp ${formatPhone(business.whatsapp_phone)}` : ""}</td></tr>
 </table></td></tr></table></body></html>`;
@@ -232,17 +230,27 @@ export async function sendGiftCardEmails(id: string, force = false) {
 export async function previewGiftCard(businessId: string, code: string, serviceIds: string[]) {
   const c = code.trim().toUpperCase();
   if (!/^VP-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c)) return { ok: false as const, error: "Código de vale-presente inválido." };
-  const { data } = await createServiceClient().from("gift_cards").select("kind, service_id, service_name, balance_cents, status, expires_at").eq("business_id", businessId).eq("code", c).maybeSingle();
+  const { data } = await createServiceClient().from("gift_cards").select("kind, service_ids, service_name, balance_cents, status, expires_at").eq("business_id", businessId).eq("code", c).maybeSingle();
   if (!data) return { ok: false as const, error: "Não encontramos esse vale-presente. Confira o código." };
   if (data.status === "aguardando") return { ok: false as const, error: "Esse vale ainda está aguardando a confirmação do pagamento." };
   if (data.status !== "ativo" || data.balance_cents <= 0) return { ok: false as const, error: "Esse vale-presente já foi usado." };
   if (data.expires_at && Date.parse(data.expires_at) < Date.now()) return { ok: false as const, error: "Esse vale-presente venceu." };
-  if (data.kind === "procedimento" && data.service_id) {
-    const { data: combos } = await createServiceClient().from("service_combo_items").select("combo_id").eq("service_id", data.service_id);
-    const ok = serviceIds.includes(data.service_id) || ((combos ?? []) as { combo_id: string }[]).some((x) => serviceIds.includes(x.combo_id));
-    if (!ok) return { ok: false as const, error: `Esse vale é de ${data.service_name}. Inclua esse procedimento no agendamento para usar.` };
+  let cap = data.balance_cents as number;
+  const gifted = (data.service_ids as string[]) ?? [];
+  if (data.kind === "procedimento" && gifted.length) {
+    const db = createServiceClient();
+    const [{ data: combos }, { data: svcs }] = await Promise.all([
+      db.from("service_combo_items").select("combo_id, service_id").in("service_id", gifted),
+      db.from("services").select("id, price_cents").in("id", gifted),
+    ]);
+    const booked = ((svcs ?? []) as { id: string; price_cents: number }[]).filter(
+      (s) => serviceIds.includes(s.id) || ((combos ?? []) as { combo_id: string; service_id: string }[]).some((x) => x.service_id === s.id && serviceIds.includes(x.combo_id)),
+    );
+    if (!booked.length) return { ok: false as const, error: `Esse vale é de ${data.service_name}. Inclua um desses procedimentos no agendamento para usar.` };
+    // Só desconta o que foi presenteado; o restante continua no vale.
+    cap = Math.min(cap, booked.reduce((n, s) => n + s.price_cents, 0));
   }
-  return { ok: true as const, code: c, balanceCents: data.balance_cents as number, label: data.kind === "procedimento" ? (data.service_name as string) : "Vale-presente" };
+  return { ok: true as const, code: c, balanceCents: cap, label: data.kind === "procedimento" ? (data.service_name as string) : "Vale-presente" };
 }
 
 /** Vale pago: envia o vale por e-mail e avisa o painel. */

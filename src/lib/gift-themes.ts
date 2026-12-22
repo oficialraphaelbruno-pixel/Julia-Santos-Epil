@@ -9,9 +9,8 @@ export const GIFT_THEMES = {
 } as const;
 export type GiftTheme = keyof typeof GIFT_THEMES;
 export const GIFT_THEME_KEYS = Object.keys(GIFT_THEMES) as GiftTheme[];
-/** Faixa do valor livre ("Outro valor"), em centavos. */
-export const GIFT_CUSTOM_MIN_CENTS = 2000;
-export const GIFT_CUSTOM_MAX_CENTS = 100000;
+/** Soma máxima de duração dos procedimentos de um vale (8 horas). */
+export const GIFT_MAX_MINUTES = 480;
 
 export function giftTheme(key: string | null | undefined) {
   return GIFT_THEMES[(key && key in GIFT_THEMES ? key : "geral") as GiftTheme];

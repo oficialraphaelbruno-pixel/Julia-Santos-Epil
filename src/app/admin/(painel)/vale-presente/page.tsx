@@ -27,7 +27,7 @@ export default async function GiftAdminPage() {
   const db = createServiceClient();
   const today = todayKey(ctx.business.timezone);
   const [{ data: s }, { data: services }, { data: camps }, { data: cards }] = await Promise.all([
-    db.from("gift_card_settings").select("enabled, amounts, service_ids, valid_days").eq("business_id", ctx.business.id).maybeSingle(),
+    db.from("gift_card_settings").select("enabled, service_ids, valid_days").eq("business_id", ctx.business.id).maybeSingle(),
     db.from("services").select("id, name, price_cents").eq("business_id", ctx.business.id).eq("status", "active").order("sort_order").order("name"),
     db.from("gift_card_campaigns").select("id, name, theme, headline, default_message, starts_on, ends_on, active").eq("business_id", ctx.business.id).order("sort_order").order("created_at"),
     db.from("gift_cards").select(GIFT_COLUMNS).eq("business_id", ctx.business.id).order("created_at", { ascending: false }).limit(300),
@@ -40,7 +40,7 @@ export default async function GiftAdminPage() {
     <>
       <PageHeader title="Vale-presente" description="Venda de vale-presente digital pelo site: valores, procedimentos, campanhas e pedidos. Esta aba é só do administrador geral." />
       <GiftSettingsForm
-        settings={(s as { enabled: boolean; amounts: number[]; service_ids: string[]; valid_days: number } | null) ?? { enabled: false, amounts: [5000, 10000, 15000], service_ids: [], valid_days: 365 }}
+        settings={(s as { enabled: boolean; service_ids: string[]; valid_days: number } | null) ?? { enabled: false, service_ids: [], valid_days: 365 }}
         services={(services ?? []) as { id: string; name: string; price_cents: number }[]}
       />
       <div className="mt-6">

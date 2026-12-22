@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { centsToInput, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { GIFT_THEMES, GIFT_THEME_KEYS, giftTheme } from "@/lib/gift-themes";
 
 function useRun() {
@@ -39,12 +39,11 @@ export function GiftSettingsForm({
   settings,
   services,
 }: {
-  settings: { enabled: boolean; amounts: number[]; service_ids: string[]; valid_days: number };
+  settings: { enabled: boolean; service_ids: string[]; valid_days: number };
   services: { id: string; name: string; price_cents: number }[];
 }) {
   const { pending, run } = useRun();
   const [enabled, setEnabled] = useState(settings.enabled);
-  const [amounts, setAmounts] = useState(settings.amounts.map((a) => centsToInput(a)).join("; "));
   const [ids, setIds] = useState<string[]>(settings.service_ids);
   const [days, setDays] = useState(String(settings.valid_days));
   return (
@@ -56,7 +55,6 @@ export function GiftSettingsForm({
         run(() =>
           saveGiftSettingsAction({
             enabled,
-            amounts: amounts.split(/[;\n]+/).map((x) => x.trim()).filter(Boolean),
             serviceIds: ids,
             validDays: Number(days),
           }),
@@ -70,10 +68,7 @@ export function GiftSettingsForm({
         </span>
         <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Vale-presente ativo" data-testid="gift-enabled" />
       </label>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Valores à venda (R$)" htmlFor="gift-amounts" hint="Separe por ponto e vírgula. Ex.: 50,00; 100,00; 150,00">
-          <Input id="gift-amounts" value={amounts} onChange={(e) => setAmounts(e.target.value)} data-testid="gift-amounts-input" />
-        </Field>
+      <div>
         <Field label="Validade (dias depois do pagamento)" htmlFor="gift-days">
           <Input id="gift-days" inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} className="max-w-32" />
         </Field>

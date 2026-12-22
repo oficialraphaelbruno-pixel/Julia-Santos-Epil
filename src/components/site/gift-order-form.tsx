@@ -4,35 +4,28 @@ import { useRouter } from "next/navigation";
 import { Gift, Loader2 } from "lucide-react";
 import { createGiftOrderAction } from "@/app/vale-presente/actions";
 import { GiftCardArt } from "@/components/site/gift-card-art";
-import { formatMoney, parseMoneyToCents } from "@/lib/format";
-import { GIFT_CUSTOM_MAX_CENTS, GIFT_CUSTOM_MIN_CENTS, giftTheme } from "@/lib/gift-themes";
+import { formatDuration, formatMoney } from "@/lib/format";
+import { GIFT_MAX_MINUTES, giftTheme } from "@/lib/gift-themes";
 import { cn } from "@/lib/utils";
 import type { GiftCampaign } from "@/lib/gift-cards";
 
 export function GiftOrderForm({
   slug,
-  amounts,
   services,
   campaigns,
   validDays,
 }: {
   slug: string;
-  amounts: number[];
-  services: { id: string; name: string; price_cents: number }[];
+  services: { id: string; name: string; price_cents: number; duration_minutes: number }[];
   campaigns: GiftCampaign[];
   validDays: number;
 }) {
   const router = useRouter();
   const [campaignId, setCampaignId] = useState<string | null>(campaigns[0]?.id ?? null);
   const campaign = campaigns.find((c) => c.id === campaignId) ?? null;
-  const [kind, setKind] = useState<"valor" | "procedimento">(amounts.length ? "valor" : "procedimento");
-  const [amount, setAmount] = useState<number | null>(amounts[0] ?? null);
-  const [custom, setCustom] = useState(false);
-  const [customValue, setCustomValue] = useState("");
-  const customCents = parseMoneyToCents(customValue) ?? 0;
-  const customOk = customCents >= GIFT_CUSTOM_MIN_CENTS && customCents <= GIFT_CUSTOM_MAX_CENTS;
-  const amountCents = custom ? (customOk ? customCents : 0) : (amount ?? 0);
-  const [serviceId, setServiceId] = useState<string | null>(services[0]?.id ?? null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const chosen = services.filter((s) => picked.includes(s.id));
+  const minutes = chosen.reduce((n, s) => n + s.duration_minutes, 0);
   const [buyerName, setBuyerName] = useState("");
   const [buyerEmail, setBuyerEmail] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
@@ -42,8 +35,8 @@ export function GiftOrderForm({
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const price = kind === "valor" ? amountCents : (services.find((s) => s.id === serviceId)?.price_cents ?? 0);
-  const label = kind === "valor" ? (amountCents ? `Vale de ${formatMoney(amountCents)}` : "") : (services.find((s) => s.id === serviceId)?.name ?? "");
+  const price = chosen.reduce((n, s) => n + s.price_cents, 0);
+  const label = chosen.map((s) => s.name).join(" + ");
 
   const input = "h-12 w-full rounded-2xl border border-line bg-white px-4 text-[15px] outline-none focus:border-champagne focus:ring-4 focus:ring-champagne/15";
   const chip = (on: boolean) =>
@@ -60,9 +53,7 @@ export function GiftOrderForm({
           const r = await createGiftOrderAction({
             slug,
             campaignId,
-            kind,
-            amountCents: amountCents || undefined,
-            serviceId,
+            serviceIds: chosen.map((s) => s.id),
             buyerName,
             buyerEmail,
             buyerPhone,
@@ -98,48 +89,35 @@ export function GiftOrderForm({
       ) : null}
 
       <section>
-        <p className="mb-3 font-medium text-ink">O que você quer presentear?</p>
-        {amounts.length && services.length ? (
-          <div className="mb-3 flex gap-2">
-            <button type="button" className={chip(kind === "valor")} onClick={() => setKind("valor")} data-testid="gift-kind-valor">
-              Um valor
-            </button>
-            <button type="button" className={chip(kind === "procedimento")} onClick={() => setKind("procedimento")} data-testid="gift-kind-procedimento">
-              Um procedimento
-            </button>
-          </div>
-        ) : null}
-        {kind === "valor" ? (
-          <div data-testid="gift-amounts">
-            <div className="flex flex-wrap gap-2">
-              {amounts.map((a) => (
-                <button key={a} type="button" className={chip(!custom && a === amount)} onClick={() => (setAmount(a), setCustom(false))}>
-                  {formatMoney(a)}
-                </button>
-              ))}
-              <button type="button" className={chip(custom)} onClick={() => setCustom(true)} data-testid="gift-custom">
-                Outro valor
-              </button>
-            </div>
-            {custom ? (
-              <div className="mt-3">
-                <input className={`${input} max-w-60`} inputMode="decimal" placeholder="Ex.: 80,00" aria-label="Valor do vale em reais" value={customValue} onChange={(e) => setCustomValue(e.target.value)} autoFocus data-testid="gift-custom-value" />
-                <p className="mt-1 text-[13px] text-muted">
-                  Você escolhe: de {formatMoney(GIFT_CUSTOM_MIN_CENTS)} a {formatMoney(GIFT_CUSTOM_MAX_CENTS)}.
-                </p>
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2" data-testid="gift-services">
-            {services.map((s) => (
-              <button key={s.id} type="button" className={cn(chip(s.id === serviceId), "flex items-center justify-between gap-3 rounded-2xl text-left")} onClick={() => setServiceId(s.id)}>
-                <span>{s.name}</span>
+        <p className="font-medium text-ink">Quais procedimentos você quer presentear?</p>
+        <p className="mb-3 text-[13px] text-muted">Pode escolher mais de um, até {GIFT_MAX_MINUTES / 60} horas no total.</p>
+        <div className="grid gap-2 sm:grid-cols-2" data-testid="gift-services">
+          {services.map((s) => {
+            const on = picked.includes(s.id);
+            const full = !on && minutes + s.duration_minutes > GIFT_MAX_MINUTES;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={on}
+                disabled={full}
+                className={cn(chip(on), "flex items-center justify-between gap-3 rounded-2xl text-left disabled:opacity-40")}
+                onClick={() => setPicked((cur) => (on ? cur.filter((x) => x !== s.id) : [...cur, s.id]))}
+              >
+                <span>
+                  <span className="block">{s.name}</span>
+                  <span className="block text-[12px] opacity-75">{formatDuration(s.duration_minutes)}</span>
+                </span>
                 <span className="shrink-0 text-[13px] opacity-80">{formatMoney(s.price_cents)}</span>
               </button>
-            ))}
-          </div>
-        )}
+            );
+          })}
+        </div>
+        {chosen.length ? (
+          <p className="mt-3 rounded-2xl bg-white px-4 py-3 text-[14px] text-ink" data-testid="gift-total">
+            {chosen.length} {chosen.length === 1 ? "procedimento" : "procedimentos"} · {formatDuration(minutes)} · <b>{formatMoney(price)}</b>
+          </p>
+        ) : null}
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2">
@@ -168,8 +146,8 @@ export function GiftOrderForm({
       <label className="flex items-start gap-3 text-[13.5px] leading-relaxed text-ink/80">
         <input type="checkbox" className="mt-1 size-4 accent-[#b68d40]" checked={terms} onChange={(e) => setTerms(e.target.checked)} data-testid="gift-terms" />
         <span>
-          Entendi que o vale-presente tem validade de {validDays} dias depois do pagamento, é usado no agendamento pelo código, não é trocado por dinheiro e, se for de
-          valor, o saldo que sobrar continua no vale até a validade.
+          Entendi que o vale-presente tem validade de {validDays} dias depois do pagamento, é usado no agendamento pelo código, não é trocado por dinheiro. Os procedimentos
+          podem ser feitos no mesmo dia ou separados, até a validade.
         </span>
       </label>
 
