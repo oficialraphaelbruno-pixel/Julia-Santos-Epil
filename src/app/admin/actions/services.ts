@@ -25,6 +25,7 @@ const serviceSchema = z.object({
   imageUrl: z.string().max(500).optional().nullable(),
   preCare: z.string().trim().max(3000).optional().default(""),
   postCare: z.string().trim().max(3000).optional().default(""),
+  returnDays: z.string().trim().optional().default("").refine((v) => v === "" || (/^\d{1,3}$/.test(v) && +v >= 1 && +v <= 365), "Use de 1 a 365 dias, ou deixe vazio"),
 });
 export type ServiceInput = z.input<typeof serviceSchema>;
 
@@ -68,6 +69,7 @@ export async function saveServiceAction(input: ServiceInput): Promise<ActionResu
       image_url: v.imageUrl || null,
       pre_care_text: v.preCare || null,
       post_care_text: v.postCare || null,
+      return_days: v.returnDays ? Number(v.returnDays) : null,
     };
 
     const { data, error } = v.id

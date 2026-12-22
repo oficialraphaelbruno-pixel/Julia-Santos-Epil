@@ -9,12 +9,14 @@ import { derivedSecret } from "@/lib/crypto";
 import { hashToken } from "@/lib/tokens";
 import { whatsappLink } from "@/lib/whatsapp";
 import { discountText } from "@/lib/coupon-code";
+import { returnDaysFor, type ComboItem, type ReturnService } from "@/lib/return-days";
 import { parseReturnAnswers, thirdEmail, type ReturnQuizAnswers } from "@/lib/return-quiz";
 import { FOLLOWUP_TEMPLATES, thirdTemplateFor, type FollowupTemplateKey, type FollowupVariables } from "@/lib/followup-templates";
 
 /**
  * Sequência de retorno (follow-up automático), uma por atendimento concluído:
- *  1. N dias depois do atendimento: convite para agendar de novo.
+ *  1. N dias depois do atendimento: convite para agendar de novo. N é o prazo do
+ *     procedimento (Serviços) ou, se ele não tiver, o padrão do Follow-up.
  *  2. X dias depois do e-mail 1, se não agendou: quiz de retorno (se a sequência com quiz estiver ligada).
  *  3. Y horas depois do e-mail 2, se não agendou: mensagem escolhida pelas respostas do quiz.
  * Só para quem autorizou receber novidades, tem e-mail, não está bloqueada e não tem
@@ -123,20 +125,35 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
     .not("followup_return_days", "is", null);
 
   for (const cfg of configs ?? []) {
-    const days = cfg.followup_return_days as number;
+    const fallbackDays = cfg.followup_return_days as number;
     const b = cfg.business as unknown as Biz;
     const bookBase = `${SITE_URL}/agendar/${b.slug}`;
+    const [{ data: svcRows }, { data: comboRows }] = await Promise.all([
+      db.from("services").select("id, return_days").eq("business_id", cfg.business_id),
+      db.from("service_combo_items").select("combo_id, service_id").eq("business_id", cfg.business_id),
+    ]);
+    const services = (svcRows ?? []) as ReturnService[];
+    const combos = (comboRows ?? []) as ComboItem[];
 
     // ---------- e-mail 1 ----------
-    const target = addDaysKey(todayKey(b.timezone), -days);
-    const { data: appts } = await db
-      .from("appointments")
-      .select("id, client_id, starts_at, service_name, client:clients(full_name, email, phone, marketing_consent, blocked_at)")
-      .eq("business_id", cfg.business_id)
-      .eq("status", "completed")
-      .gte("starts_at", localToUtcIso(target, "00:00", b.timezone))
-      .lt("starts_at", localToUtcIso(addDaysKey(target, 1), "00:00", b.timezone));
-    for (const a of (appts ?? []) as unknown as { id: string; client_id: string; starts_at: string; service_name: string; client: ClientRow | null }[]) {
+    type Due = { id: string; client_id: string; starts_at: string; service_id: string | null; extras: { service_id?: string }[] | null; service_name: string; client: ClientRow | null; days: number };
+    const appts: Due[] = [];
+    for (const n of new Set([fallbackDays, ...services.flatMap((s) => (s.return_days ? [s.return_days] : []))])) {
+      const target = addDaysKey(todayKey(b.timezone), -n);
+      const { data } = await db
+        .from("appointments")
+        .select("id, client_id, starts_at, service_id, extras, service_name, client:clients(full_name, email, phone, marketing_consent, blocked_at)")
+        .eq("business_id", cfg.business_id)
+        .eq("status", "completed")
+        .gte("starts_at", localToUtcIso(target, "00:00", b.timezone))
+        .lt("starts_at", localToUtcIso(addDaysKey(target, 1), "00:00", b.timezone));
+      for (const a of (data ?? []) as unknown as Omit<Due, "days">[]) {
+        const ids = [a.service_id, ...(a.extras ?? []).map((e) => e.service_id)];
+        if (returnDaysFor(ids, services, combos, fallbackDays) === n) appts.push({ ...a, days: n });
+      }
+    }
+    for (const a of appts) {
+      const days = a.days;
       const c = a.client;
       if (await stopReason(db, a, c)) continue;
       const { count: started } = await db.from("return_followups").select("id", { count: "exact", head: true }).eq("appointment_id", a.id);
@@ -231,7 +248,7 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
       const service = f.appointment.service_name.split(" + ")[0];
       const bookSame = f.appointment.service_id ? `${bookBase}?servico=${f.appointment.service_id}` : bookBase;
       const baseVars: FollowupVariables = {
-        NOME: first, EMPRESA: b.name, SERVICO: service, DIAS: String(days), TITULO: "", EXTRA: "", BOTAO_TEXTO: "", BOTAO_LINK: bookSame,
+        NOME: first, EMPRESA: b.name, SERVICO: service, DIAS: String(Math.round((Date.now() - Date.parse(f.appointment.starts_at)) / 86400000)), TITULO: "", EXTRA: "", BOTAO_TEXTO: "", BOTAO_LINK: bookSame,
         LINK_AGENDAR: bookSame, LINK_QUIZ: quizUrl(token), LINK_SAIR: unsubscribeUrl(token), RODAPE: footer(b),
       };
       const sendBase = { to: c.email!, replyTo: b.email, fromName: b.name, unsubscribeUrl: unsubscribeUrl(token) };

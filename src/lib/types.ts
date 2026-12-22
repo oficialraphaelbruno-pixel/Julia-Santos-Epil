@@ -96,6 +96,7 @@ export interface Service {
   sort_order: number;
   pre_care_text: string | null;
   post_care_text: string | null;
+  return_days: number | null;
 }
 
 export interface Category {

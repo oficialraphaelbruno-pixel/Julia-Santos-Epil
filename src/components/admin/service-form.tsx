@@ -49,6 +49,7 @@ export function ServiceForm({
       imageUrl: service?.image_url ?? null,
       preCare: service?.pre_care_text ?? "",
       postCare: service?.post_care_text ?? "",
+      returnDays: service?.return_days ? String(service.return_days) : "",
     },
   });
   const errors = form.formState.errors;
@@ -145,6 +146,10 @@ export function ServiceForm({
           </Select>
         </Field>
       </div>
+
+      <Field label="Convite de retorno (dias)" htmlFor="sv-retorno" hint="E-mail convidando a cliente a voltar. Vazio = padrão da aba Follow-up." error={errors.returnDays?.message}>
+        <Input id="sv-retorno" inputMode="numeric" className="max-w-32" placeholder="30" {...form.register("returnDays")} />
+      </Field>
 
       <div className="space-y-4 rounded-2xl border border-line p-4">
         <p className="text-[13px] text-muted">
