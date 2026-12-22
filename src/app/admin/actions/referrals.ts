@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { assertAdmin } from "@/lib/auth";
 import { friendlyDbError } from "@/lib/constants";
 import { zodFieldErrors, type ActionResult } from "@/lib/action";
+import { sendReferralCampaign, sendReferralTest } from "@/lib/referral-campaign";
 
 const programSchema = z
   .object({
@@ -62,6 +63,25 @@ export async function setReferralRewardStatusAction(rewardId: string, status: "a
     if (!data?.length) return { ok: false, error: "Este desconto já foi usado em um agendamento." };
     revalidatePath("/admin/indicacoes");
     return { ok: true, message: status === "cancelled" ? "Desconto cancelado." : "Desconto reativado." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro." };
+  }
+}
+
+/** E-mail de indicação: teste para quem está logada, ou o envio para as clientes. */
+export async function sendReferralCampaignAction(test: boolean): Promise<ActionResult> {
+  try {
+    const ctx = await assertAdmin({ owner: true, area: "indicacoes" });
+    if (test) {
+      const to = ctx.email;
+      if (!to) return { ok: false, error: "Seu usuário não tem e-mail." };
+      const r = await sendReferralTest(ctx.business, to);
+      return r.ok ? { ok: true, message: `Teste enviado para ${to}.` } : { ok: false, error: r.error };
+    }
+    const r = await sendReferralCampaign(ctx.business);
+    if (!r.ok) return { ok: false, error: r.error };
+    revalidatePath("/admin/indicacoes");
+    return { ok: true, message: `${r.sent} e-mail(s) enviado(s)${r.failed ? `, ${r.failed} com falha` : ""}.` };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Erro." };
   }

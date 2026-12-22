@@ -148,6 +148,7 @@ export function renderEmailHtml(opts: {
   unsubscribeUrl?: string;
   /** Arte no topo (substitui a logo, que já vem na arte). */
   bannerUrl?: string;
+  bannerAlt?: string;
 }) {
   const logo = opts.logoUrl ? (opts.logoUrl.startsWith("http") ? opts.logoUrl : `${SITE_URL}${opts.logoUrl}`) : null;
   // Fundo branco e texto dourado. O "background-image" branco e o color-scheme "light only"
@@ -168,7 +169,7 @@ export function renderEmailHtml(opts: {
 <tr><td style="height:4px;background:#B68D40;background-image:linear-gradient(90deg,#C9A35F,#B68D40,#92702E)"></td></tr>
 ${
   opts.bannerUrl
-    ? `<tr><td bgcolor="#ffffff" style="padding:0;${W}"><img src="${esc(opts.bannerUrl)}" alt="${esc(opts.businessName)}: está na hora de se cuidar" width="520" style="display:block;width:100%;height:auto"></td></tr>`
+    ? `<tr><td bgcolor="#ffffff" style="padding:0;${W}"><img src="${esc(opts.bannerUrl)}" alt="${esc(opts.bannerAlt ?? `${opts.businessName}: está na hora de se cuidar`)}" width="520" style="display:block;width:100%;height:auto"></td></tr>`
     : `<tr><td align="center" bgcolor="#ffffff" style="padding:28px 28px 8px;${W}">${
     logo ? `<img src="${esc(logo)}" alt="${esc(opts.businessName)}" width="140" style="display:block;width:140px;max-width:60%;height:auto">` : `<div style="font-family:Georgia,serif;font-size:22px;color:#92702E">${esc(opts.businessName)}</div>`
   }</td></tr>`

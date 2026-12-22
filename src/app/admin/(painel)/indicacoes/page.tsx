@@ -4,6 +4,8 @@ import { Gift } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { AreaLockedNotice } from "@/components/admin/area-locked-notice";
 import { ReferralSettings } from "@/components/admin/referral-settings";
+import { ReferralCampaign } from "@/components/admin/referral-campaign";
+import { referralCampaignTargets } from "@/lib/referral-campaign";
 import { ReferralRewardButton } from "@/components/admin/referral-reward-button";
 import { EmptyState } from "@/components/ui/empty";
 import { requireAdmin } from "@/lib/auth";
@@ -63,12 +65,14 @@ export default async function ReferralsPage() {
   const list = (rows ?? []) as unknown as Row[];
   const qualified = list.filter((r) => r.status === "qualified").length;
   const canEdit = ctx.canEdit("indicacoes");
+  const toSend = canEdit && program?.enabled ? (await referralCampaignTargets(ctx.business.id)).length : 0;
 
   return (
     <>
       <PageHeader title="Indicações" description="Cada cliente tem um link pessoal. Quando uma amiga nova agenda por ele e comparece, quem indicou ganha desconto no próximo agendamento." />
       <AreaLockedNotice labels={canEdit ? [] : [AREA_LABEL.indicacoes]} />
       {program ? <ReferralSettings program={program as ReferralProgram} canEdit={canEdit} /> : null}
+      {canEdit && program?.enabled ? <ReferralCampaign pending={toSend} /> : null}
 
       <div className="mt-8 grid grid-cols-3 gap-3">
         {[
