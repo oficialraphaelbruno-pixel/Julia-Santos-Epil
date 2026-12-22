@@ -8,6 +8,8 @@ import { createServiceClient } from "@/lib/supabase/admin";
 import { normalizeBrazilPhone } from "@/lib/phone";
 import { getGiftCard, getGiftSettings, newGiftCode } from "@/lib/gift-cards";
 import { notifyAdmins } from "@/lib/admin-notify";
+import { formatMoney } from "@/lib/format";
+import { GIFT_CUSTOM_MAX_CENTS, GIFT_CUSTOM_MIN_CENTS } from "@/lib/gift-themes";
 import { zodFieldErrors, type ActionResult } from "@/lib/action";
 
 const orderSchema = z
@@ -44,7 +46,9 @@ export async function createGiftOrderAction(input: z.input<typeof orderSchema>):
   let serviceId: string | null = null;
   let serviceName: string | null = null;
   if (v.kind === "valor") {
-    if (!v.amountCents || !settings.amounts.includes(v.amountCents)) return { ok: false, error: "Escolha um dos valores do vale." };
+    const free = settings.amounts.length > 0 && (v.amountCents ?? 0) >= GIFT_CUSTOM_MIN_CENTS && (v.amountCents ?? 0) <= GIFT_CUSTOM_MAX_CENTS;
+    if (!v.amountCents || (!settings.amounts.includes(v.amountCents) && !free))
+      return { ok: false, error: `Escolha um valor entre ${formatMoney(GIFT_CUSTOM_MIN_CENTS)} e ${formatMoney(GIFT_CUSTOM_MAX_CENTS)}.` };
     amount = v.amountCents;
   } else {
     const s = settings.services.find((x) => x.id === v.serviceId);

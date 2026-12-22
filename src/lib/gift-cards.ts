@@ -173,8 +173,8 @@ export function renderGiftEmail(g: GiftCardRow, business: { name: string; slug: 
 <tr><td style="padding:22px 28px">
   <table width="100%" cellpadding="0" cellspacing="0" style="background:${t.soft};border-radius:20px;border:2px solid ${t.accent}">
   <tr><td style="padding:26px 22px;text-align:center">
-    <p style="margin:0;font-size:34px">${t.emoji}</p>
-    <p style="margin:6px 0 0;font-size:12px;letter-spacing:3px;text-transform:uppercase;color:${t.accent}">Vale-presente</p>
+    <img src="${SITE_URL}/brand/lotus.png" alt="" width="150" style="display:block;margin:0 auto;width:150px;height:auto">
+    <p style="margin:12px 0 0;font-size:12px;letter-spacing:3px;text-transform:uppercase;color:${t.accent}">${t.emoji} Vale-presente ${t.emoji}</p>
     <p style="margin:8px 0 0;font-family:Georgia,serif;font-size:26px;color:#2b2620">${esc(giftLabel(g))}</p>
     ${g.kind === "procedimento" ? `<p style="margin:4px 0 0;font-size:13px;color:#6b6157">no valor de ${formatMoney(g.amount_cents)}</p>` : ""}
     <p style="margin:14px 0 0;font-size:14px;color:#4a4238">Para <b>${esc(g.recipient_name)}</b> · de <b>${esc(g.buyer_name)}</b></p>

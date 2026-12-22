@@ -117,6 +117,7 @@ await step("V1", "ADM Supremo: liga o vale (R$ 50 e R$ 100 + procedimento) e cri
   await adm.getByTestId("gc-save").click();
   await adm.getByText("Campanha salva.").first().waitFor();
   await adm.getByTestId("gc-row").filter({ hasText: "Natal" }).getByText("No ar agora").waitFor();
+  sql(`insert into gift_card_campaigns (business_id, name, theme, sort_order) values ('${biz}', 'Mês das Mulheres', 'mulheres', 9)`);
   const row = sql(`select enabled || '|' || array_to_string(amounts, ',') from gift_card_settings where business_id='${biz}'`);
   if (row !== "true|5000,10000") throw new Error(row);
   return row;
@@ -140,7 +141,10 @@ await step("V3", "Compra no site (R$ 100, Pix): pedido criado, Pix da chave do s
   const p = await ctx.newPage();
   await p.goto(`${BASE}/vale-presente`);
   await p.getByTestId("gift-form").waitFor();
-  await p.getByTestId("gift-amounts").getByRole("button", { name: /100,00/ }).click();
+  await p.getByTestId("gift-custom").click();
+  await p.getByTestId("gift-custom-value").fill("5,00");
+  if (!(await p.getByTestId("gift-submit").isDisabled())) throw new Error("aceitou valor abaixo do mínimo");
+  await p.getByTestId("gift-custom-value").fill("100,00");
   await p.getByTestId("gift-recipient-name").fill("Beatriz Presenteada");
   await p.getByTestId("gift-recipient-email").fill(recipient);
   await p.getByTestId("gift-message").fill("Feliz Natal, amiga! Você merece. 💛");

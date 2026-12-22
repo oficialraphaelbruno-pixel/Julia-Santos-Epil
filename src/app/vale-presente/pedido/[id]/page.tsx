@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
 import { SimpleHeader } from "@/components/site/simple-header";
 import { SiteFooter } from "@/components/site/site-footer";
+import { GiftCardArt } from "@/components/site/gift-card-art";
 import { GiftPayment } from "@/components/site/gift-payment";
 import { getPublicBookingData, getPublicBusiness } from "@/lib/public-data";
 import { DEFAULT_BUSINESS_SLUG } from "@/lib/env";
@@ -44,23 +45,16 @@ export default async function GiftOrderPage({ params }: { params: Promise<{ id: 
             : `Enviamos o vale para ${g.recipient_email ? "o e-mail de quem vai ganhar e para o seu" : "o seu e-mail"}. Ele vale até ${g.expires_at ? formatDate(g.expires_at, business.timezone) : "—"}.`}
         </p>
 
-        <div className="mt-6 rounded-3xl p-6 text-center shadow-soft" style={{ background: t.soft, border: `2px solid ${t.accent}` }}>
-          <p className="text-3xl">{t.emoji}</p>
-          <p className="mt-1 text-xs uppercase tracking-[0.25em]" style={{ color: t.accent }}>
-            Vale-presente
-          </p>
-          <p className="mt-2 font-display text-2xl text-ink">{giftLabel(g)}</p>
-          <p className="mt-2 text-[14px] text-ink/80">
-            Para <b>{g.recipient_name}</b> · de <b>{g.buyer_name}</b>
-          </p>
-          {g.message ? <p className="mx-auto mt-3 max-w-md font-display text-[16px] italic text-ink/80">“{g.message}”</p> : null}
-          {!waiting ? (
-            <p className="mt-4 inline-block rounded-xl border border-dashed bg-white px-4 py-2 font-mono text-xl tracking-widest" style={{ borderColor: t.accent, color: t.accent }} data-testid="gift-code">
-              {g.code}
-            </p>
-          ) : (
-            <p className="mt-4 text-[13px] text-muted">Valor: {formatMoney(g.amount_cents)}</p>
-          )}
+        <div className="mt-6">
+          <GiftCardArt theme={g.theme} label={giftLabel(g)} to={g.recipient_name} from={g.buyer_name} message={g.message}>
+            {!waiting ? (
+              <p className="mt-4 inline-block rounded-xl border border-dashed bg-white px-4 py-2 font-mono text-xl tracking-widest" style={{ borderColor: t.accent, color: t.accent }} data-testid="gift-code">
+                {g.code}
+              </p>
+            ) : (
+              <p className="mt-4 text-[13px] text-muted">Valor: {formatMoney(g.amount_cents)}</p>
+            )}
+          </GiftCardArt>
         </div>
 
         <div className="mt-6">
