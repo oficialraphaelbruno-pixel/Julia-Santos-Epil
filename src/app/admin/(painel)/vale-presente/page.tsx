@@ -38,7 +38,7 @@ export default async function GiftAdminPage() {
 
   return (
     <>
-      <PageHeader title="Vale-presente" description="Venda de vale-presente digital pelo site: valores, procedimentos, campanhas e pedidos. Esta aba é só do administrador geral." />
+      <PageHeader title="Vale-presente" description="Venda de vale-presente digital pelo site: procedimentos, campanhas e pedidos. Esta aba é só do administrador geral." />
       <GiftSettingsForm
         settings={(s as { enabled: boolean; service_ids: string[]; valid_days: number } | null) ?? { enabled: false, service_ids: [], valid_days: 365 }}
         services={(services ?? []) as { id: string; name: string; price_cents: number }[]}
