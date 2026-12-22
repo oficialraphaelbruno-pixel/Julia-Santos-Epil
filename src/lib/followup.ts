@@ -9,7 +9,7 @@ import { derivedSecret } from "@/lib/crypto";
 import { hashToken } from "@/lib/tokens";
 import { whatsappLink } from "@/lib/whatsapp";
 import { discountText } from "@/lib/coupon-code";
-import { returnDaysFor, type ComboItem, type ReturnService } from "@/lib/return-days";
+import { returnDaysFor, type ReturnService } from "@/lib/return-days";
 import { parseReturnAnswers, thirdEmail, type ReturnQuizAnswers } from "@/lib/return-quiz";
 import { FOLLOWUP_TEMPLATES, thirdTemplateFor, type FollowupTemplateKey, type FollowupVariables } from "@/lib/followup-templates";
 
@@ -22,6 +22,9 @@ import { FOLLOWUP_TEMPLATES, thirdTemplateFor, type FollowupTemplateKey, type Fo
  * Só para quem autorizou receber novidades, tem e-mail, não está bloqueada e não tem
  * outro atendimento (não cancelado) depois daquele. Para quando ela agenda ou sai da lista.
  */
+
+/** Arte dos e-mails de retorno. */
+const BANNER_URL = `${SITE_URL}/email/retorno-banner.jpg`;
 
 type Biz = { name: string; slug: string; timezone: string; logo_url: string | null; email: string | null; whatsapp_phone: string | null };
 type ClientRow = { full_name: string; email: string | null; phone: string; marketing_consent: boolean; blocked_at: string | null };
@@ -128,12 +131,8 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
     const fallbackDays = cfg.followup_return_days as number;
     const b = cfg.business as unknown as Biz;
     const bookBase = `${SITE_URL}/agendar/${b.slug}`;
-    const [{ data: svcRows }, { data: comboRows }] = await Promise.all([
-      db.from("services").select("id, return_days").eq("business_id", cfg.business_id),
-      db.from("service_combo_items").select("combo_id, service_id").eq("business_id", cfg.business_id),
-    ]);
+    const { data: svcRows } = await db.from("services").select("id, return_days").eq("business_id", cfg.business_id);
     const services = (svcRows ?? []) as ReturnService[];
-    const combos = (comboRows ?? []) as ComboItem[];
 
     // ---------- e-mail 1 ----------
     type Due = { id: string; client_id: string; starts_at: string; service_id: string | null; extras: { service_id?: string }[] | null; service_name: string; client: ClientRow | null; days: number };
@@ -149,7 +148,7 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
         .lt("starts_at", localToUtcIso(addDaysKey(target, 1), "00:00", b.timezone));
       for (const a of (data ?? []) as unknown as Omit<Due, "days">[]) {
         const ids = [a.service_id, ...(a.extras ?? []).map((e) => e.service_id)];
-        if (returnDaysFor(ids, services, combos, fallbackDays) === n) appts.push({ ...a, days: n });
+        if (returnDaysFor(ids, services, fallbackDays) === n) appts.push({ ...a, days: n });
       }
     }
     for (const a of appts) {
@@ -175,6 +174,7 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
         subject: e.subject,
         html: renderEmailHtml({
           businessName: b.name,
+          bannerUrl: BANNER_URL,
           logoUrl: b.logo_url,
           title: e.title,
           message: e.message,
@@ -260,6 +260,7 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
           subject: e.subject,
           html: renderEmailHtml({
             businessName: b.name,
+            bannerUrl: BANNER_URL,
             logoUrl: b.logo_url,
             title: e.title,
             message: e.message,
@@ -303,6 +304,7 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
         subject: e.subject,
         html: renderEmailHtml({
           businessName: b.name,
+          bannerUrl: BANNER_URL,
           logoUrl: b.logo_url,
           title: e.title,
           message: e.message,
