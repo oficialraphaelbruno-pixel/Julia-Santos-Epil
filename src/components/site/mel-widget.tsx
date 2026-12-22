@@ -388,9 +388,14 @@ export function MelWidget({
           <span className="hidden rounded-full bg-white px-4 py-2 text-[13px] font-medium text-ink shadow-lift ring-1 ring-champagne/40 transition group-hover:-translate-x-0.5 sm:block">
             {visitorName ? `Oi, ${visitorName}! Posso ajudar?` : `Dúvidas ou horários? Fale com a ${name} 💛`}
           </span>
-          <span className="relative grid size-16 place-items-center rounded-full bg-white shadow-lift ring-2 ring-champagne/70 transition group-hover:scale-105 sm:size-[72px]">
-            <Image src="/brand/mel-avatar-v2.webp" alt="" width={72} height={72} className="size-14 object-contain sm:size-16" />
-            <span className="absolute right-0.5 top-0.5 size-3.5 rounded-full border-2 border-white bg-emerald-500" aria-hidden />
+          <span className="block animate-mel-float">
+            <span className="relative grid size-16 place-items-center rounded-full bg-white shadow-lift ring-2 ring-champagne/70 transition group-hover:scale-105 sm:size-[72px]">
+              <Image src="/brand/mel-avatar-v2.webp" alt="" width={72} height={72} className="size-14 origin-bottom animate-mel-wiggle object-contain sm:size-16" />
+              <span className="absolute right-0.5 top-0.5 size-3.5 rounded-full border-2 border-white bg-emerald-500" aria-hidden />
+              <span className="pointer-events-none absolute -left-1 top-0 animate-mel-sparkle text-base leading-none text-gold opacity-0" aria-hidden>
+                ✦
+              </span>
+            </span>
           </span>
         </button>
       ) : null}

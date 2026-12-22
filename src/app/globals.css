@@ -25,6 +25,26 @@
   --animate-fade-up: fade-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-fade-in: fade-in 0.5s ease both;
   --animate-giveaway-idle: giveaway-idle 14s linear infinite;
+  --animate-mel-float: mel-float 3.6s ease-in-out infinite;
+  --animate-mel-wiggle: mel-wiggle 8s ease-in-out 2s infinite;
+  --animate-mel-sparkle: mel-sparkle 4s ease-in-out infinite;
+
+  /* Mel no site: flutua, de vez em quando dá um pulinho com balanço e o pote brilha. */
+  @keyframes mel-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  @keyframes mel-wiggle {
+    0%, 78%, 100% { transform: translateY(0) rotate(0); }
+    81% { transform: translateY(-7px) rotate(-9deg); }
+    85% { transform: translateY(0) rotate(8deg); }
+    89% { transform: translateY(-3px) rotate(-5deg); }
+    93% { transform: translateY(0) rotate(3deg); }
+  }
+  @keyframes mel-sparkle {
+    0%, 55%, 100% { opacity: 0; transform: scale(0.3) rotate(0); }
+    72% { opacity: 1; transform: scale(1) rotate(45deg); }
+  }
 
   @keyframes fade-up {
     from { opacity: 0; transform: translateY(14px); }
