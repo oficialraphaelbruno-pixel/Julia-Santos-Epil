@@ -1,5 +1,6 @@
 /** Campanhas com data marcada (e-mail). Saem no disparo diário, uma vez por cliente. */
 export const SCHEDULED_CAMPAIGNS = [
+  { key: "indicacao", date: "2026-12-23" },
   { key: "fidelidade", date: "2027-01-02" },
   { key: "vale_presente", date: "2027-01-15" },
 ] as const;

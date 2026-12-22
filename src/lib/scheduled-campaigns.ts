@@ -6,12 +6,13 @@ import { isAnonymizedPhone } from "@/lib/phone";
 import { formatDateKey, todayKey } from "@/lib/format";
 import { optOutToken } from "@/lib/optout";
 import { dueCampaigns, type CampaignKey } from "@/lib/campaign-calendar";
+import { sendReferralCampaign } from "@/lib/referral-campaign";
 
 type Biz = { id: string; name: string; logo_url: string | null; email: string | null; timezone: string };
 type Content = { subject: string; title: string; message: string; banner: string; alt: string; cta: string; url: string };
 
 /** Conteúdo com as regras atuais do painel; null se o recurso estiver desligado. */
-async function campaignContent(db: ReturnType<typeof createServiceClient>, key: CampaignKey, b: Biz): Promise<Content | null> {
+async function campaignContent(db: ReturnType<typeof createServiceClient>, key: Exclude<CampaignKey, "indicacao">, b: Biz): Promise<Content | null> {
   if (key === "fidelidade") {
     const { data: p } = await db.from("loyalty_programs").select("enabled, visits_required, reward_service_id, reward_valid_days, start_date").eq("business_id", b.id).maybeSingle();
     if (!p?.enabled || !p.reward_service_id) return null;
@@ -50,6 +51,12 @@ export async function sendScheduledCampaigns() {
     // Fora da Vercel dá para simular o dia nos testes.
     const today = (!process.env.VERCEL && process.env.CAMPAIGNS_TODAY) || todayKey(b.timezone);
     for (const key of dueCampaigns(today)) {
+      // Indicação tem link por cliente e o mesmo controle do botão do painel (uma vez por mês).
+      if (key === "indicacao") {
+        const r = await sendReferralCampaign(b);
+        if (r.ok) sent += r.sent;
+        continue;
+      }
       const c = await campaignContent(db, key, b);
       if (!c) continue;
       const template = `campanha_${key}`;
