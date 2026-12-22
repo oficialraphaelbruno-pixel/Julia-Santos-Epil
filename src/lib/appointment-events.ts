@@ -160,8 +160,6 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
   if (!a || !a.client) return;
   const key = templateFor(event, a.status, a.deposit_status);
   if (!key) return;
-  // Pós-procedimento só é enviado se o serviço tiver orientações cadastradas.
-  if (key === "orientacoes_pos" && !a.service?.post_care_text) return;
   const db = createServiceClient();
   const { data: settings } = await db.from("notification_settings").select("*").eq("business_id", a.business_id).maybeSingle();
   if (!settings) return;
@@ -192,7 +190,11 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
   const pixText = bs?.pix_key
     ? `Chave (${PIX_KEY_TYPE_LABEL[bs.pix_key_type ?? ""] ?? "Pix"}): ${formatPixKey(bs.pix_key, bs.pix_key_type)}${bs.pix_holder_name ? `\nFavorecida: ${bs.pix_holder_name}` : ""}${bs.pix_bank ? `\nBanco: ${bs.pix_bank}` : ""}`
     : "";
-  const text = renderTemplate(
+  // Todo atendimento concluído recebe o e-mail (com o convite para avaliar no Google). Serviço sem
+  // cuidados cadastrados leva só o agradecimento: não inventamos orientações.
+  const thanksOnly = key === "orientacoes_pos" && !a.service?.post_care_text?.trim();
+  const subject = thanksOnly ? "Obrigada pela sua visita 💛" : SUBJECTS[key];
+  const rendered = renderTemplate(
     key,
     {
       nome: a.client.full_name,
@@ -207,6 +209,9 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
     },
     settings.templates as Templates,
   );
+  const text = thanksOnly
+    ? `Olá, ${a.client.full_name.trim().split(/\s+/)[0]}! ✨\nObrigada pela visita à ${a.business.name}! Espero que você tenha gostado do seu atendimento de ${a.service_name}.\n\nQualquer dúvida, é só chamar. 💛`
+    : rendered;
   // Sinal pendente: deixa claro que a confirmação depende do pagamento e até quando.
   const depositNote =
     key === "sinal" && a.deposit_status === "aguardando"
@@ -248,7 +253,7 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
     const html = renderEmailHtml({
       businessName: a.business.name,
       logoUrl: a.business.logo_url,
-      title: SUBJECTS[key],
+      title: subject,
       message: [text, nightNote, depositNote, loyaltyNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n"),
       details: [
         ["Procedimento", a.service_name],
@@ -265,7 +270,9 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
         ...(address ? ([["Endereço", address]] as [string, string][]) : []),
       ],
       ctaLabel: postCareUrl
-        ? "Ver cuidados e agendar a próxima sessão"
+        ? thanksOnly
+          ? "Agendar a próxima sessão"
+          : "Ver cuidados e agendar a próxima sessão"
         : manageUrl
           ? key === "sinal"
             ? a.deposit_full
@@ -311,9 +318,9 @@ export async function notifyAppointment(appointmentId: string, event: Appointmen
     const r = await sendEmail({
       attachments,
       to: a.client.email,
-      subject: `${SUBJECTS[key]} — ${a.business.name}`,
+      subject: `${subject} — ${a.business.name}`,
       html,
-      text: `${[text, nightNote, depositNote, loyaltyNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n")}${postCareUrl ? `\n\nCuidados e próxima sessão: ${postCareUrl}` : manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
+      text: `${[text, nightNote, depositNote, loyaltyNote, preCare ? `Orientações para o seu atendimento:\n${preCare}` : null].filter(Boolean).join("\n\n")}${postCareUrl ? `\n\n${thanksOnly ? "Próxima sessão" : "Cuidados e próxima sessão"}: ${postCareUrl}${a.business.google_review_url ? `\n\nGostou? Avalie o studio no Google: ${a.business.google_review_url}` : ""}` : manageUrl ? `\n\nGerenciar: ${manageUrl}` : ""}`,
       replyTo: settings.email_reply_to ?? a.business.email,
       fromName: a.business.name,
     });

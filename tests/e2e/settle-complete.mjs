@@ -11,6 +11,7 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3000";
 const DB_URL = process.env.DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const EMAIL = process.env.E2E_EMAIL ?? "julia.teste@exemplo.com.br";
 const PASSWORD = process.env.E2E_PASSWORD ?? "TesteLocal2026";
+const MAIL = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
 const SHOTS = new URL("./screenshots/", import.meta.url).pathname;
 if (!/localhost|127\.0\.0\.1/.test(BASE)) process.exit(1);
 const sql = (q) => execFileSync("psql", [DB_URL, "-qAt", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8" }).trim();
@@ -98,6 +99,37 @@ await step("Q4", "Registro manual: 'recebido R$ 42 + desconto R$ 42' num restant
   await p.getByText("Pagamento registrado.").first().waitFor();
   if (cash(a) !== "4200|4200") throw new Error(cash(a));
   return "trava ok";
+});
+
+await step("Q5", "Serviço sem texto de cuidados também envia o e-mail, com o convite do Google", async () => {
+  const bare = sql(`insert into services (business_id, name, price_cents, duration_minutes) values ('${biz}', 'Combo sem texto ${stamp}', 8400, 30) returning id`).split("\n")[0];
+  const url = sql(`select coalesce(google_review_url,'') from businesses where id='${biz}'`);
+  sql(`update businesses set google_review_url='https://share.google/teste${stamp}' where id='${biz}'`);
+  const to = `pos${stamp}@exemplo.com.br`;
+  sql(`update clients set email='${to}' where id='${client}'`);
+  try {
+    const a = appt();
+    sql(`update appointments set service_id='${bare}', service_name='Combo sem texto ${stamp}' where id='${a}'`);
+    await p.goto(`${BASE}/admin/agenda/${a}`);
+    await p.getByTestId("btn-concluir").click();
+    await p.getByTestId("settle-pix").click();
+    await p.getByText("Restante registrado").first().waitFor();
+    let msg;
+    for (let i = 0; i < 20 && !msg; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      const list = await (await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)).json();
+      msg = list.messages?.[0];
+    }
+    if (!msg) throw new Error("e-mail não chegou");
+    const full = await (await fetch(`${MAIL}/api/v1/message/${msg.ID}`)).json();
+    if (!msg.Subject.startsWith("Obrigada pela sua visita")) throw new Error(msg.Subject);
+    if (!full.HTML.includes(`https://share.google/teste${stamp}`)) throw new Error("sem link do Google");
+    if (/Seguem os cuidados/.test(full.Text)) throw new Error("prometeu cuidados que não existem");
+    return msg.Subject;
+  } finally {
+    sql(`update businesses set google_review_url=nullif('${url}','') where id='${biz}'`);
+    sql(`update services set status='inactive' where id='${bare}'`);
+  }
 });
 
 await browser.close();
