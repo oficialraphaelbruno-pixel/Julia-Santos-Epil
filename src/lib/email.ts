@@ -176,7 +176,7 @@ ${
 }
 <tr><td bgcolor="#ffffff" style="padding:8px 32px 0;text-align:center;${W}"><h1 style="font-family:Georgia,'Playfair Display',serif;font-weight:400;font-size:24px;margin:12px 0 8px;color:#92702E">${esc(opts.title)}</h1>
 <p style="margin:0;font-size:15px;line-height:1.6;color:#7A5D24;white-space:pre-line">${esc(opts.message)}</p></td></tr>
-<tr><td bgcolor="#ffffff" style="padding:20px 32px;${W}"><table role="presentation" width="100%" style="border-top:1px solid #E3D3B5;border-bottom:1px solid #E3D3B5;padding:8px 0">${rows}</table></td></tr>
+${rows ? `<tr><td bgcolor="#ffffff" style="padding:20px 32px;${W}"><table role="presentation" width="100%" style="border-top:1px solid #E3D3B5;border-bottom:1px solid #E3D3B5;padding:8px 0">${rows}</table></td></tr>` : `<tr><td style="height:24px"></td></tr>`}
 ${
   opts.ctaUrl
     ? `<tr><td align="center" bgcolor="#ffffff" style="padding:0 32px 28px;${W}"><a href="${esc(opts.ctaUrl)}" style="display:inline-block;background-color:#B68D40;background-image:linear-gradient(#B68D40,#B68D40);color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 28px;border-radius:999px">${esc(opts.ctaLabel ?? "Ver agendamento")}</a>${

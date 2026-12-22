@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/admin";
 import { notifyAppointment } from "@/lib/appointment-events";
 import { addDaysKey, localToUtcIso, todayKey } from "@/lib/format";
 import { sendReturnReminders } from "@/lib/followup";
+import { sendScheduledCampaigns } from "@/lib/scheduled-campaigns";
 import { expireOverdueDeposits, notifyExpired } from "@/lib/deposit-expiry";
 import { runAutoComplete } from "@/lib/auto-complete";
 import { expireWaitlist } from "@/lib/waitlist";
@@ -80,5 +81,9 @@ export async function GET(req: NextRequest) {
     console.error("[cron] lembrete de retorno:", e instanceof Error ? e.message : e);
     return 0;
   });
-  return NextResponse.json({ ok: true, verificados: { ...summary, retorno } });
+  const campanhas = await sendScheduledCampaigns().catch((e) => {
+    console.error("[cron] campanhas:", e instanceof Error ? e.message : e);
+    return 0;
+  });
+  return NextResponse.json({ ok: true, verificados: { ...summary, retorno, campanhas } });
 }

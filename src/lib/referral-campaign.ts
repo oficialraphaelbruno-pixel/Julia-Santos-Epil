@@ -99,6 +99,7 @@ export async function sendReferralCampaign(business: Biz) {
     });
     if (r.ok) sent++;
     else failed++;
+    await new Promise((r) => setTimeout(r, 600)); // limite de envios por segundo do Resend
   }
   return { ok: true as const, sent, failed };
 }
