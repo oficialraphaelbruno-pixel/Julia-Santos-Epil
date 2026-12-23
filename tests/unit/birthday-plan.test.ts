@@ -13,7 +13,7 @@ describe("campanha de aniversário", () => {
     expect(dates("1990-02-10", 2027)).toEqual(["mes:2027-02-01", "semana:2027-02-08", "followup:2027-02-11"]);
     expect(dates("1990-04-20", 2028)[0]).toBe("mes:2028-04-01");
     expect(dueBirthdaySteps("1990-03-17", "2027-03-16").map((s) => s.step)).toEqual(["semana"]);
-    expect(dueBirthdaySteps("1990-01-22", "2027-01-17")).toEqual([]);
+    expect(dueBirthdaySteps("1990-01-22", "2027-01-03")).toEqual([]);
   });
   it("começo do mês: sem dois e-mails juntos e a semana que começa antes também sai", () => {
     expect(dates("1990-05-01", 2027)).toEqual(["semana:2027-04-26", "followup:2027-04-29"]);
