@@ -24,8 +24,9 @@ export function birthdayPlan(birthday: string, year: number) {
   // 01/01 é feriado: o primeiro aviso de janeiro sai na primeira segunda.
   const first = month === "2027-01" ? "2027-01-04" : `${month}-01`;
   return [
+    // Quem se cadastra depois do dia 1º ainda recebe este aviso, até a véspera da semana.
     // Se a semana já começou no dia do aviso do mês, o e-mail da semana cobre os dois.
-    ...(monday > first ? [{ step: "mes" as BirthdayStep, date: first, until: addDays(first, 3) }] : []),
+    ...(monday > first ? [{ step: "mes" as BirthdayStep, date: first, until: addDays(monday, -1) }] : []),
     { step: "semana" as BirthdayStep, date: monday, until: addDays(monday, 2) },
     { step: "followup" as BirthdayStep, date: addDays(monday, 3), until: addDays(monday, 5) },
   ].map((s) => ({ ...s, year, monday, sunday }));

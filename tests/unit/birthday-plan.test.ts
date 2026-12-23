@@ -19,6 +19,10 @@ describe("campanha de aniversário", () => {
     expect(dates("1990-05-01", 2027)).toEqual(["semana:2027-04-26", "followup:2027-04-29"]);
     expect(dueBirthdaySteps("1990-01-02", "2026-12-28").map((s) => [s.step, s.year])).toEqual([["semana", 2027]]);
   });
+  it("cadastro feito no meio do mês ainda recebe o aviso", () => {
+    expect(dueBirthdaySteps("1990-01-22", "2027-01-10").map((s) => s.step)).toEqual(["mes"]);
+    expect(dueBirthdaySteps("1990-01-22", "2027-01-19").map((s) => s.step)).toEqual(["semana"]);
+  });
   it("não começa antes de janeiro de 2027", () => {
     expect(dates("1990-12-10", 2026)).toEqual([]);
     expect(nextBirthdaySteps("1990-01-22", "2026-12-23").map((s) => s.date)).toEqual(["2027-01-04", "2027-01-18", "2027-01-21"]);
