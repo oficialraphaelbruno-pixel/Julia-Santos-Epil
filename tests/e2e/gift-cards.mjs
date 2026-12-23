@@ -260,7 +260,7 @@ await step("V7", "Painel do agendamento: usar e remover o vale", async () => {
   const client = sql(`select id from clients where business_id='${biz}' limit 1`);
   const prof = sql(`select id from professionals where business_id='${biz}' limit 1`);
   const a = sql(`insert into appointments (business_id, professional_id, service_id, client_id, starts_at, ends_at, reference_code, service_name, price_cents, duration_minutes, status, source)
-    values ('${biz}', '${prof}', '${svc}', '${client}', date_trunc('day', now()) + interval '40 days' + interval '2 hours', date_trunc('day', now()) + interval '40 days' + interval '2 hours 20 minutes', 'AG-VP${stamp}', 'X', 6000, 20, 'confirmed', 'admin') returning id`).split("\n")[0];
+    values ('${biz}', '${prof}', '${svc}', '${client}', date_trunc('day', now()) + interval '20 days' + interval '2 hours', date_trunc('day', now()) + interval '20 days' + interval '2 hours 20 minutes', 'AG-VP${stamp}', 'X', 6000, 20, 'confirmed', 'admin') returning id`).split("\n")[0];
   await p.goto(`${BASE}/admin/agenda/${a}`);
   await p.getByTestId("gift-appt-code").fill(pixCode);
   await p.getByTestId("gift-appt-apply").click();
