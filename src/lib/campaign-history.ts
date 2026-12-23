@@ -1,7 +1,7 @@
 /** Histórico de campanhas na aba E-mails: agrupa o registro de envios por campanha e por dia. */
 import { SCHEDULED_CAMPAIGNS, type CampaignKey } from "@/lib/campaign-calendar";
 import { formatDate, formatTime } from "@/lib/format";
-import { birthdayPlan } from "@/lib/birthday-plan";
+import { nextBirthdaySteps } from "@/lib/birthday-plan";
 
 export const CAMPAIGN_NAMES: Record<string, string> = {
   indicacao_campanha: "Indique uma amiga",
@@ -74,12 +74,11 @@ export function upcomingCampaigns(today: string, logs: SentLog[]) {
   }));
 }
 
-/** Aniversários que ainda vão sair, somados por tipo e data. */
+/** Aniversários que saem nos próximos 60 dias, somados por tipo e data. */
 export function upcomingBirthdays(today: string, birthdays: string[]) {
   const count = new Map<string, { name: string; date: string; people: number }>();
   for (const b of birthdays) {
-    for (const s of birthdayPlan(b)) {
-      if (s.date <= today) continue;
+    for (const s of nextBirthdaySteps(b, today)) {
       const key = `${s.step}|${s.date}`;
       const item = count.get(key) ?? { name: CAMPAIGN_NAMES[`aniversario_${s.step}`], date: s.date, people: 0 };
       item.people++;

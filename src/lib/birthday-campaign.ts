@@ -7,7 +7,7 @@ import { formatDateKey, localToUtcIso } from "@/lib/format";
 import { discountText } from "@/lib/coupon-code";
 import { optOutToken } from "@/lib/optout";
 import { newTracking } from "@/lib/tracking";
-import { addDays, birthdayWeek, dueBirthdaySteps, BIRTHDAY_CAMPAIGN, type BirthdayStep } from "@/lib/birthday-plan";
+import { addDays, dueBirthdaySteps, type BirthdayStep } from "@/lib/birthday-plan";
 
 type Biz = { id: string; name: string; slug: string; logo_url: string | null; email: string | null; timezone: string };
 const CODE = "ANIVERSARIO";
@@ -52,11 +52,10 @@ export async function sendBirthdayCampaign(b: Biz, today: string) {
     .limit(5000);
   for (const c of (clients ?? []) as { id: string; full_name: string; email: string; phone: string; birthday: string }[]) {
     if (isAnonymizedPhone(c.phone)) continue;
-    for (const step of dueBirthdaySteps(c.birthday, today)) {
-      const dedupe = `aniversario:${step}:${BIRTHDAY_CAMPAIGN.year}:${c.id}`;
+    for (const { step, year, monday, sunday } of dueBirthdaySteps(c.birthday, today)) {
+      const dedupe = `aniversario:${step}:${year}:${c.id}`;
       const { count: already } = await db.from("message_logs").select("id", { count: "exact", head: true }).eq("dedupe_key", dedupe).eq("status", "sent");
       if (already) continue;
-      const { monday, sunday } = birthdayWeek(c.birthday);
       if (step !== "mes") {
         const { count: booked } = await db
           .from("appointments")

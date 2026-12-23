@@ -1,28 +1,43 @@
-/** Datas da campanha de aniversário: aviso do mês, lembrete na semana e reforço. */
-export const BIRTHDAY_CAMPAIGN = { year: 2027, month: 1, monthDate: "2027-01-04" };
+/**
+ * Datas da campanha de aniversário, todos os meses a partir de janeiro/2027:
+ * aviso no começo do mês, lembrete na semana e reforço.
+ */
+const FIRST_MONTH = "2027-01";
 
 export type BirthdayStep = "mes" | "semana" | "followup";
 
 const toDate = (d: string) => new Date(`${d}T12:00:00Z`);
 export const addDays = (d: string, n: number) => new Date(toDate(d).getTime() + n * 86400000).toISOString().slice(0, 10);
 
-/** Semana (segunda a domingo) do aniversário no ano da campanha, como o cupom exige. */
-export function birthdayWeek(birthday: string, year = BIRTHDAY_CAMPAIGN.year) {
-  const day = `${year}-${birthday.slice(5)}`;
-  const monday = addDays(day, -((toDate(day).getUTCDay() + 6) % 7));
+/** Semana (segunda a domingo) do aniversário no ano dado, como o cupom exige. */
+export function birthdayWeek(birthday: string, year: number) {
+  const leap = new Date(Date.UTC(year, 1, 29)).getUTCMonth() === 1;
+  const md = birthday.slice(5) === "02-29" && !leap ? "02-28" : birthday.slice(5);
+  const monday = addDays(`${year}-${md}`, -((toDate(`${year}-${md}`).getUTCDay() + 6) % 7));
   return { monday, sunday: addDays(monday, 6) };
 }
 
-export function birthdayPlan(birthday: string): { step: BirthdayStep; date: string; until: string }[] {
-  if (Number(birthday.slice(5, 7)) !== BIRTHDAY_CAMPAIGN.month) return [];
-  const { monday, sunday } = birthdayWeek(birthday);
-  const first = BIRTHDAY_CAMPAIGN.monthDate;
+export function birthdayPlan(birthday: string, year: number) {
+  const month = `${year}-${birthday.slice(5, 7)}`;
+  if (month < FIRST_MONTH) return [];
+  const { monday, sunday } = birthdayWeek(birthday, year);
+  // 01/01 é feriado: o primeiro aviso de janeiro sai na primeira segunda.
+  const first = month === "2027-01" ? "2027-01-04" : `${month}-01`;
   return [
-    { step: "mes" as const, date: first, until: addDays(first, 3) },
-    { step: "semana" as const, date: monday, until: addDays(monday, 2) },
-    { step: "followup" as const, date: addDays(monday, 3), until: addDays(monday, 5) },
-    // nada depois que a semana passou, nem dois e-mails no mesmo dia
-  ].filter((s) => sunday >= first && (s.step === "mes" || s.date > first));
+    // Se a semana já começou no dia do aviso do mês, o e-mail da semana cobre os dois.
+    ...(monday > first ? [{ step: "mes" as BirthdayStep, date: first, until: addDays(first, 3) }] : []),
+    { step: "semana" as BirthdayStep, date: monday, until: addDays(monday, 2) },
+    { step: "followup" as BirthdayStep, date: addDays(monday, 3), until: addDays(monday, 5) },
+  ].map((s) => ({ ...s, year, monday, sunday }));
 }
 
-export const dueBirthdaySteps = (birthday: string, today: string) => birthdayPlan(birthday).filter((s) => today >= s.date && today <= s.until).map((s) => s.step);
+/** Olha este ano e o próximo: aniversários do começo de janeiro caem na semana de dezembro. */
+const around = (birthday: string, today: string) => {
+  const year = Number(today.slice(0, 4));
+  return [year, year + 1].flatMap((y) => birthdayPlan(birthday, y));
+};
+
+export const dueBirthdaySteps = (birthday: string, today: string) => around(birthday, today).filter((s) => today >= s.date && today <= s.until);
+
+/** O que ainda vai sair nos próximos dias. */
+export const nextBirthdaySteps = (birthday: string, today: string, days = 60) => around(birthday, today).filter((s) => s.date > today && s.date <= addDays(today, days));

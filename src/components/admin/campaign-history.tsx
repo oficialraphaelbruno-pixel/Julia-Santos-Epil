@@ -9,6 +9,7 @@ export function CampaignHistory({ runs, upcoming }: { runs: CampaignRun[]; upcom
     <section className="card-premium mb-6 p-5 sm:p-6" data-testid="campaign-history">
       <p className="font-display text-lg text-ink">Campanhas por e-mail</p>
 
+      <p className="mt-1 text-[13px] text-muted">Os programados saem sozinhos no dia. Aniversários aparecem com até 60 dias de antecedência e se repetem todo mês.</p>
       {upcoming.length ? (
         <ul className="mt-3 space-y-1.5">
           {upcoming.map((c) => (
