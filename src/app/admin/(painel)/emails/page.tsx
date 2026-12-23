@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, Filter, Mail } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
+import { CampaignHistory } from "@/components/admin/campaign-history";
 import { EmailRemoveButton } from "@/components/admin/email-remove-button";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty";
 import { Input, Select } from "@/components/ui/input";
 import { requireAdmin } from "@/lib/auth";
-import { formatDate, nowMs } from "@/lib/format";
+import { CAMPAIGN_NAMES, groupCampaignRuns, upcomingCampaigns, type SentLog } from "@/lib/campaign-history";
+import { formatDate, nowMs, todayKey } from "@/lib/format";
 import { filterContacts, INTEREST_LABEL, loadEmailContacts, ORIGIN_LABEL, STATUS_LABEL, type EmailFilters } from "@/lib/email-list";
 
 export const metadata: Metadata = { title: "E-mails (novidades)" };
@@ -20,15 +22,24 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
   const ctx = await requireAdmin();
   const sp = await searchParams;
   const filters: EmailFilters = Object.fromEntries(KEYS.map((k) => [k, typeof sp[k] === "string" ? (sp[k] as string) : undefined]));
-  const [all, { data: services }] = await Promise.all([
+  const [all, { data: services }, { data: logs }] = await Promise.all([
     loadEmailContacts(ctx.supabase, ctx.business.id),
     ctx.supabase.from("services").select("name").eq("business_id", ctx.business.id).neq("status", "archived").order("sort_order").order("name"),
+    ctx.supabase
+      .from("message_logs")
+      .select("template, status, recipient, created_at")
+      .eq("business_id", ctx.business.id)
+      .eq("channel", "email")
+      .in("template", Object.keys(CAMPAIGN_NAMES))
+      .order("created_at", { ascending: false })
+      .limit(1000),
   ]);
   const rows = filterContacts(all, filters, nowMs());
   const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]).toString();
   const filtered = qs.length > 0;
   const canExport = ctx.canEdit("exportar");
   const tz = ctx.business.timezone;
+  const sentLogs = (logs ?? []) as SentLog[];
 
   return (
     <>
@@ -36,6 +47,8 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
         title="E-mails para novidades"
         description="Todas as pessoas que autorizaram receber novidades e promoções: no agendamento, na caixa “Fique por dentro” do site ou pela assistente. Filtre o público e baixe a lista para a campanha no Resend."
       />
+
+      <CampaignHistory runs={groupCampaignRuns(sentLogs, tz)} upcoming={upcomingCampaigns(todayKey(tz), sentLogs)} />
 
       <form method="get" className="card-premium mb-5 grid gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3" data-testid="email-filtros">
         <Input name="q" defaultValue={filters.q ?? ""} placeholder="Buscar nome ou e-mail" aria-label="Buscar" className="sm:col-span-2 lg:col-span-1" />
