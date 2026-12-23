@@ -43,12 +43,12 @@ try {
   await p.getByRole("button", { name: "Ver nota" }).or(p.getByLabel("Ver nota")).first().waitFor();
 
   const percents = p.getByTestId("porcentagens").locator('input[type="number"]');
-  await percents.nth(1).fill("35");
-  check((await percents.nth(0).inputValue()) === "65", "mudar 40→35 ajusta a outra para 65");
   await percents.nth(2).fill("10");
+  await percents.nth(1).fill("35");
+  check((await percents.nth(0).inputValue()) === "55", "com 10% de reserva, 35 do Raphael deixa 55 para a Julia");
   await p.getByRole("button", { name: "Salvar porcentagens" }).click();
   await p.getByText("Porcentagens salvas.").waitFor();
-  check(sql("select string_agg(percent::text, ',' order by position) from partners") === "65.00,35.00", "porcentagens gravadas");
+  check(sql("select string_agg(percent::text, ',' order by position) from partners") === "55.00,35.00", "porcentagens gravadas");
 
   await p.getByRole("button", { name: /Fechar mês/ }).click();
   await p.getByText("Mês fechado.").waitFor();

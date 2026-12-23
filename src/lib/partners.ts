@@ -67,7 +67,7 @@ export interface MonthInput {
   purchases: Purchase[];
 }
 
-/** Lucro do mês → reserva para investir → parte de cada sócio. Prejuízo não gera partilha. */
+/** Lucro do mês dividido entre reserva para investir e sócios. Prejuízo não gera partilha. */
 export function monthResult(i: MonthInput) {
   const purchasesCents = i.purchases
     .filter((p) => p.kind === "despesa" && p.in_result)
@@ -77,8 +77,8 @@ export function monthResult(i: MonthInput) {
   const profitCents = i.revenueCents - i.cardFeesCents - i.expensesCents - purchasesCents;
   const positive = Math.max(0, profitCents);
   const reserveCents = Math.floor((positive * i.reservePercent) / 100);
-  const base = positive - reserveCents;
-  const shares = i.partners.map((p) => ({ id: p.id, name: p.name, percent: p.percent, cents: Math.floor((base * p.percent) / 100) }));
+  // todas as porcentagens são sobre o lucro inteiro (reserva + sócios = até 100%)
+  const shares = i.partners.map((p) => ({ id: p.id, name: p.name, percent: p.percent, cents: Math.floor((positive * p.percent) / 100) }));
   return {
     revenueCents: i.revenueCents,
     cardFeesCents: i.cardFeesCents,
@@ -87,7 +87,7 @@ export function monthResult(i: MonthInput) {
     profitCents,
     reserveCents,
     shares,
-    leftCents: base - shares.reduce((t, s) => t + s.cents, 0),
+    leftCents: positive - reserveCents - shares.reduce((t, s) => t + s.cents, 0),
   };
 }
 export type MonthResult = ReturnType<typeof monthResult>;

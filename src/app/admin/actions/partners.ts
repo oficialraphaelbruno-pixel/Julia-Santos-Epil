@@ -34,7 +34,7 @@ export async function savePartnersAction(input: { reserve: string; partners: { i
     const v = z
       .object({ reserve: percent, partners: z.array(z.object({ id: z.uuid(), name: z.string().trim().min(2, "Informe o nome").max(60), percent })).max(10) })
       .parse(input);
-    if (v.partners.reduce((t, p) => t + p.percent, 0) > 100) throw new Error("A soma das porcentagens dos sócios não pode passar de 100%.");
+    if (v.reserve + v.partners.reduce((t, p) => t + p.percent, 0) > 100) throw new Error("Reserva e sócios juntos não podem passar de 100%.");
     check((await ctx.supabase.from("partner_settings").upsert({ business_id: ctx.business.id, reserve_percent: v.reserve })).error);
     for (const p of v.partners) {
       check((await ctx.supabase.from("partners").update({ name: p.name, percent: p.percent }).eq("id", p.id).eq("business_id", ctx.business.id)).error);

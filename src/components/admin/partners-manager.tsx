@@ -271,15 +271,15 @@ export function PartnersSettings({ partners, reservePercent }: { partners: Partn
     setRows((old) =>
       old.map((r, j) => {
         if (j === i) return { ...r, [key]: value };
-        // com dois sócios, o outro fica com o restante
+        // com dois sócios, o outro fica com o que falta para 100% depois da reserva
         const n = Number(value);
-        return key === "percent" && old.length === 2 && value !== "" && n >= 0 && n <= 100 ? { ...r, percent: String(Math.round((100 - n) * 100) / 100) } : r;
+        return key === "percent" && old.length === 2 && value !== "" && n >= 0 && n <= 100 - Number(reserve) ? { ...r, percent: String(Math.round((100 - Number(reserve) - n) * 100) / 100) } : r;
       }),
     );
   return (
     <section className="card-premium mt-4 p-5" data-testid="porcentagens">
       <h3 className="font-display text-lg text-ink">Porcentagens</h3>
-      <p className="text-sm text-muted">Primeiro separa a reserva para investir; o que sobrar é dividido entre os sócios. Meses já fechados não mudam.</p>
+      <p className="text-sm text-muted">As porcentagens são sobre o lucro inteiro: reserva e sócios somam até 100%. Meses já fechados não mudam.</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         {rows.map((r, i) => (
           <div key={r.id} className="grid grid-cols-[1fr_6rem] gap-2">
