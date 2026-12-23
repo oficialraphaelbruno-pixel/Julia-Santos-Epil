@@ -4,6 +4,8 @@ import { z } from "zod";
 import { getPublicBusiness } from "@/lib/public-data";
 import { getFaqData, openaiConfigured } from "@/lib/faq-data";
 import { assistantKnowledge } from "@/lib/faq-content";
+import { getPublicCouponsToday } from "@/lib/public-data";
+import { getGiftSettings } from "@/lib/gift-cards";
 import { buildSystemPrompt, cleanVisitorName, MEL_MAX_MESSAGE, parseMelReply, sanitizeHistory, type MelReply } from "@/lib/mel-prompt";
 import { clientReferralLink } from "@/lib/public-data";
 import { isAnonymizedPhone, normalizeBrazilPhone } from "@/lib/phone";
@@ -127,6 +129,8 @@ export async function askMelAction(input: z.input<typeof inputSchema>): Promise<
     bookingPath: `/agendar/${business.slug}`,
     referral: data.referral,
     loyalty: data.loyalty,
+    couponsToday: await getPublicCouponsToday(business.id, tz),
+    gift: await getGiftSettings(business.id, tz).then((g) => (g?.services.length ? { validDays: g.validDays } : null)),
   });
   const system = buildSystemPrompt({
     name: assistant.name,

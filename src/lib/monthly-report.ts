@@ -233,8 +233,8 @@ async function reportExtras(businessId: string, from: string, to: string): Promi
   const { data: wl } = await db.from("waitlist_entries").select("status").eq("business_id", businessId).gte("created_at", from).lt("created_at", to);
   const w = (wl ?? []) as { status: string }[];
   out.push({ label: "Pedidos na lista de espera", value: `${w.length} (${w.filter((x) => x.status === "booked").length} agendaram)` });
-  const { data: gifts } = await db.from("gift_cards").select("amount_cents").eq("business_id", businessId).gte("paid_at", from).lt("paid_at", to);
-  const g = (gifts ?? []) as { amount_cents: number }[];
+  const { data: gifts } = await db.from("gift_cards").select("amount_cents, refund_cents").eq("business_id", businessId).gte("paid_at", from).lt("paid_at", to);
+  const g = ((gifts ?? []) as { amount_cents: number; refund_cents: number | null }[]).map((x) => ({ amount_cents: x.amount_cents - (x.refund_cents ?? 0) }));
   const { data: used } = await db.from("gift_card_redemptions").select("amount_cents").eq("business_id", businessId).is("reversed_at", null).gte("created_at", from).lt("created_at", to);
   const u = (used ?? []) as { amount_cents: number }[];
   out.push({ label: "Vales-presente vendidos", value: `${g.length} (${(g.reduce((t, x) => t + x.amount_cents, 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })})` });

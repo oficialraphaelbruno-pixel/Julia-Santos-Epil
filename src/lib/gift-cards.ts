@@ -80,12 +80,14 @@ export interface GiftCardRow {
   paid_at: string | null;
   expires_at: string | null;
   pix_informed_at: string | null;
+  refunded_at: string | null;
+  refund_cents: number | null;
   email_sent_at: string | null;
   checkout_url: string | null;
   created_at: string;
 }
 export const GIFT_COLUMNS =
-  "id, business_id, code, theme, kind, service_name, amount_cents, balance_cents, buyer_name, buyer_email, buyer_phone, recipient_name, recipient_email, message, status, payment_method, paid_at, expires_at, pix_informed_at, email_sent_at, checkout_url, created_at";
+  "id, business_id, code, theme, kind, service_name, amount_cents, balance_cents, buyer_name, buyer_email, buyer_phone, recipient_name, recipient_email, message, status, payment_method, paid_at, expires_at, pix_informed_at, email_sent_at, checkout_url, created_at, refunded_at, refund_cents";
 
 export async function getGiftCard(id: string): Promise<GiftCardRow | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
@@ -174,7 +176,6 @@ export function renderGiftEmail(g: GiftCardRow, business: { name: string; slug: 
     <img src="${SITE_URL}/brand/lotus.png" alt="" width="150" style="display:block;margin:0 auto;width:150px;height:auto">
     <p style="margin:12px 0 0;font-size:12px;letter-spacing:3px;text-transform:uppercase;color:${t.accent}">${t.emoji} Vale-presente ${t.emoji}</p>
     <p style="margin:8px 0 0;font-family:Georgia,serif;font-size:26px;color:#2b2620">${esc(giftLabel(g))}</p>
-    ${g.kind === "procedimento" ? `<p style="margin:4px 0 0;font-size:13px;color:#6b6157">no valor de ${formatMoney(g.amount_cents)}</p>` : ""}
     <p style="margin:14px 0 0;font-size:14px;color:#4a4238">Para <b>${esc(g.recipient_name)}</b> · de <b>${esc(g.buyer_name)}</b></p>
     ${g.message ? `<p style="margin:14px auto 0;max-width:420px;font-family:Georgia,serif;font-style:italic;font-size:16px;color:#3d352c">“${esc(g.message)}”</p>` : ""}
     <p style="margin:18px 0 0;display:inline-block;background:#ffffff;border:1px dashed ${t.accent};border-radius:12px;padding:10px 18px;font-family:Courier,monospace;font-size:22px;letter-spacing:2px;color:${t.accent}">${g.code}</p>
@@ -183,7 +184,9 @@ export function renderGiftEmail(g: GiftCardRow, business: { name: string; slug: 
 </td></tr>
 <tr><td style="padding:0 28px 8px;text-align:center">
   <a href="${bookUrl}" style="display:inline-block;background:${t.accent};color:#ffffff;text-decoration:none;border-radius:999px;padding:13px 28px;font-size:15px">Agendar com o vale</a>
-  <p style="margin:14px 0 0;font-size:13px;color:#6b6157;line-height:1.5">Para usar, é só agendar pelo site e digitar o código <b>${g.code}</b> na revisão do agendamento${g.kind === "procedimento" ? `, incluindo ${esc(g.service_name ?? "o procedimento")} (no mesmo dia ou separados)` : ""}. O valor é descontado na hora.</p>
+  <p style="margin:12px 0 0;font-size:13px"><a href="${SITE_URL}/vale-presente/pedido/${g.id}/imagem" style="color:${t.accent}">Baixar o vale em imagem (para enviar pelo WhatsApp)</a></p>
+  ${forBuyer ? `<p style="margin:10px 0 0;font-size:12.5px;color:#6b6157">Valor pago: ${formatMoney(g.amount_cents)}. Você tem 7 dias para desistir da compra, se o vale não tiver sido usado.</p>` : ""}
+  <p style="margin:14px 0 0;font-size:13px;color:#6b6157;line-height:1.5">Para usar, é só agendar pelo site e digitar o código <b>${g.code}</b> na revisão do agendamento${g.kind === "procedimento" ? `, incluindo ${esc(g.service_name ?? "o procedimento")} (no mesmo dia ou separados)` : ""}. O atendimento precisa acontecer até a validade. O vale não soma com cupom e não vira dinheiro.</p>
 </td></tr>
 <tr><td style="padding:18px 28px 26px;text-align:center;font-size:12px;color:#9a8f82">${esc(business.name)}${business.whatsapp_phone ? ` · WhatsApp ${formatPhone(business.whatsapp_phone)}` : ""}</td></tr>
 </table></td></tr></table></body></html>`;
@@ -227,14 +230,18 @@ export async function sendGiftCardEmails(id: string, force = false) {
 }
 
 /** Prévia do vale no agendamento (não consome nada). */
-export async function previewGiftCard(businessId: string, code: string, serviceIds: string[]) {
+export async function previewGiftCard(businessId: string, code: string, serviceIds: string[], startsAt?: string) {
   const c = code.trim().toUpperCase();
   if (!/^VP-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c)) return { ok: false as const, error: "Código de vale-presente inválido." };
-  const { data } = await createServiceClient().from("gift_cards").select("kind, service_ids, service_name, balance_cents, status, expires_at").eq("business_id", businessId).eq("code", c).maybeSingle();
+  const { data } = await createServiceClient().from("gift_cards").select("id, kind, service_ids, service_name, balance_cents, status, expires_at").eq("business_id", businessId).eq("code", c).maybeSingle();
   if (!data) return { ok: false as const, error: "Não encontramos esse vale-presente. Confira o código." };
   if (data.status === "aguardando") return { ok: false as const, error: "Esse vale ainda está aguardando a confirmação do pagamento." };
   if (data.status !== "ativo" || data.balance_cents <= 0) return { ok: false as const, error: "Esse vale-presente já foi usado." };
   if (data.expires_at && Date.parse(data.expires_at) < Date.now()) return { ok: false as const, error: "Esse vale-presente venceu." };
+  const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(iso));
+  if (startsAt && data.expires_at && day(startsAt) > day(data.expires_at)) {
+    return { ok: false as const, error: `Seu vale vale até ${formatDate(data.expires_at, "America/Sao_Paulo")}. Escolha um dia até essa data.` };
+  }
   let cap = data.balance_cents as number;
   const gifted = (data.service_ids as string[]) ?? [];
   if (data.kind === "procedimento" && gifted.length) {
@@ -243,12 +250,14 @@ export async function previewGiftCard(businessId: string, code: string, serviceI
       db.from("service_combo_items").select("combo_id, service_id").in("service_id", gifted),
       db.from("services").select("id, price_cents").in("id", gifted),
     ]);
-    const booked = ((svcs ?? []) as { id: string; price_cents: number }[]).filter(
+    const { data: used } = await db.from("gift_card_redemptions").select("service_ids").eq("gift_card_id", data.id).is("reversed_at", null);
+    const spent = new Set(((used ?? []) as { service_ids: string[] }[]).flatMap((u) => u.service_ids));
+    const booked = ((svcs ?? []) as { id: string; price_cents: number }[]).filter((s) => !spent.has(s.id)).filter(
       (s) => serviceIds.includes(s.id) || ((combos ?? []) as { combo_id: string; service_id: string }[]).some((x) => x.service_id === s.id && serviceIds.includes(x.combo_id)),
     );
     if (!booked.length) return { ok: false as const, error: `Esse vale é de ${data.service_name}. Inclua um desses procedimentos no agendamento para usar.` };
-    // Só desconta o que foi presenteado; o restante continua no vale.
-    cap = Math.min(cap, booked.reduce((n, s) => n + s.price_cents, 0));
+    // Só desconta o que foi presenteado, pelo preço de hoje (mesmo que tenha subido).
+    cap = booked.reduce((n, s) => n + s.price_cents, 0);
   }
   return { ok: true as const, code: c, balanceCents: cap, label: data.kind === "procedimento" ? (data.service_name as string) : "Vale-presente" };
 }
@@ -265,4 +274,59 @@ export async function afterGiftPaid(id: string) {
       url: `/admin/vale-presente/${g.id}`,
     }).catch(() => undefined);
   }
+}
+
+/** Lembrete por e-mail 7 dias antes de o vale vencer (uma vez por vale). */
+export async function sendGiftReminders() {
+  if (!emailConfig().configured) return 0;
+  const db = createServiceClient();
+  const { data } = await db
+    .from("gift_cards")
+    .select(GIFT_COLUMNS)
+    .eq("status", "ativo")
+    .is("reminder_sent_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .lte("expires_at", new Date(Date.now() + 7 * 864e5).toISOString())
+    .limit(50);
+  let sent = 0;
+  for (const g of (data ?? []) as GiftCardRow[]) {
+    const { data: b } = await db.from("businesses").select("name, slug, timezone, email").eq("id", g.business_id).maybeSingle();
+    if (!b) continue;
+    const to = g.recipient_email || g.buyer_email;
+    const name = (g.recipient_email ? g.recipient_name : g.buyer_name).split(" ")[0];
+    const until = formatDate(g.expires_at!, b.timezone);
+    const url = `${SITE_URL}/agendar/${b.slug}?vale=${encodeURIComponent(g.code)}`;
+    const line = g.recipient_email
+      ? `Seu vale-presente (${giftLabel(g)}) vale até ${until}. O atendimento precisa acontecer até essa data.`
+      : `O vale-presente que você comprou para ${g.recipient_name} (${giftLabel(g)}) vale até ${until}. Que tal lembrar ela?`;
+    const r = await sendEmail({
+      to,
+      subject: `Seu vale-presente vence em ${until} — ${b.name}`,
+      html: `<div style="font-family:Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#4a4238;line-height:1.6"><p>Oi, ${esc(name)}! 💛</p><p>${esc(line)}</p><p>Código: <b style="font-family:Courier,monospace;color:#92702e">${g.code}</b></p><p><a href="${url}" style="display:inline-block;background:#92702e;color:#ffffff;text-decoration:none;border-radius:999px;padding:12px 26px">Agendar com o vale</a></p><p style="font-size:12px;color:#9a8f82">${esc(b.name)}</p></div>`,
+      text: `Oi, ${name}! ${line}\nCódigo: ${g.code}\nAgendar: ${url}`,
+      replyTo: b.email,
+      fromName: b.name,
+    });
+    await db.from("message_logs").insert({
+      business_id: g.business_id,
+      channel: "email",
+      template: "vale_lembrete",
+      dedupe_key: null,
+      recipient: to,
+      status: r.ok ? "sent" : r.skipped ? "skipped" : "failed",
+      provider_message_id: r.ok ? r.id : null,
+      error: r.ok ? null : (r.error?.slice(0, 500) ?? null),
+    });
+    if (r.ok) {
+      await db.from("gift_cards").update({ reminder_sent_at: new Date().toISOString() }).eq("id", g.id);
+      sent++;
+    }
+  }
+  return sent;
+}
+
+/** "ativo" com validade passada aparece como vencido. */
+export function giftDisplayStatus(g: Pick<GiftCardRow, "status" | "expires_at" | "refunded_at">) {
+  if (g.refunded_at) return "devolvido" as const;
+  return g.status === "ativo" && g.expires_at && Date.parse(g.expires_at) < Date.now() ? ("vencido" as const) : g.status;
 }

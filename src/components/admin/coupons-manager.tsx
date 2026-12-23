@@ -28,6 +28,9 @@ export interface CouponRow {
   valid_until: string | null;
   service_ids: string[] | null;
   active: boolean;
+  combo_discount_value: number | null;
+  first_booking_only: boolean;
+  is_public: boolean;
   bonus_condition: BonusCondition | null;
   bonus_discount_value: number | null;
   bonus_min_services: number | null;
@@ -35,7 +38,7 @@ export interface CouponRow {
   discount_total_cents: number;
 }
 
-function discountLabel(c: Pick<CouponRow, "discount_type" | "discount_value" | "bonus_condition" | "bonus_discount_value" | "bonus_min_services">) {
+function discountLabel(c: Pick<CouponRow, "discount_type" | "discount_value" | "bonus_condition" | "bonus_discount_value" | "bonus_min_services" | "combo_discount_value">) {
   return couponLabel(c);
 }
 
@@ -57,8 +60,8 @@ export function CouponsManager({
   const [pending, start] = useTransition();
 
   const statusOf = (c: CouponRow) => {
-    if (!c.active) return ["Inativo", "bg-zinc-100 text-zinc-600 ring-zinc-200"];
-    if (c.valid_until && c.valid_until < today) return ["Vencido", "bg-rose-50 text-rose-700 ring-rose-200"];
+    if (!c.active) return ["Pausado", "bg-zinc-100 text-zinc-600 ring-zinc-200"];
+    if (c.valid_until && c.valid_until < today) return ["Encerrado", "bg-rose-50 text-rose-700 ring-rose-200"];
     if (c.valid_from && c.valid_from > today) return ["Agendado", "bg-sky-50 text-sky-800 ring-sky-200"];
     if (c.max_uses !== null && c.uses >= c.max_uses) return ["Esgotado", "bg-amber-50 text-amber-800 ring-amber-200"];
     return ["Ativo", "bg-emerald-50 text-emerald-800 ring-emerald-200"];
@@ -125,6 +128,8 @@ export function CouponsManager({
                     <dd>
                       {c.once_per_client ? (c.birthday_week_only ? "1 uso por ano" : "1 uso por cliente") : "Uso livre por cliente"}
                       {c.birthday_week_only ? " · só na semana do aniversário" : ""}
+                      {c.first_booking_only ? " · só no 1º agendamento" : ""}
+                      {c.is_public ? " · a Mel pode divulgar" : ""}
                       {c.min_price_cents ? ` · mín. ${formatMoney(c.min_price_cents)}` : ""}
                       {c.service_ids?.length ? ` · ${c.service_ids.length} serviço(s)` : " · todos os serviços"}
                     </dd>
@@ -215,6 +220,9 @@ function CouponForm({ coupon, services, onDone }: { coupon: CouponRow | null; se
     validUntil: coupon?.valid_until ?? "",
     serviceIds: coupon?.service_ids ?? [],
     active: coupon?.active ?? true,
+    comboValue: coupon?.combo_discount_value ? String(coupon.combo_discount_value) : "",
+    firstBookingOnly: coupon?.first_booking_only ?? false,
+    isPublic: coupon?.is_public ?? false,
     bonusCondition: coupon?.bonus_condition ?? "",
     bonusValue: coupon?.bonus_discount_value
       ? coupon.discount_type === "percent"
@@ -227,7 +235,7 @@ function CouponForm({ coupon, services, onDone }: { coupon: CouponRow | null; se
 
   return (
     <div className="space-y-4">
-      <Field label="Nome do cupom (o que a cliente digita) *" htmlFor="cp-code" error={errors.code} hint="Ex.: BEMVINDA10, MAES2026. Sem espaços nem acentos.">
+      <Field label="Nome do cupom (o que a cliente digita) *" htmlFor="cp-code" error={errors.code} hint="Ex.: BEMVINDA10, MAE. Acentos e espaços são ignorados.">
         <Input id="cp-code" className="font-mono uppercase" value={v.code} onChange={(e) => setV({ ...v, code: e.target.value.toUpperCase() })} />
       </Field>
       <Field label="Descrição interna (opcional)" htmlFor="cp-desc">
@@ -243,6 +251,11 @@ function CouponForm({ coupon, services, onDone }: { coupon: CouponRow | null; se
         <Field label={v.discountType === "percent" ? "Desconto (%) *" : "Desconto (R$) *"} htmlFor="cp-value" error={errors.discountValue}>
           <Input id="cp-value" inputMode="decimal" value={v.discountValue} onChange={(e) => setV({ ...v, discountValue: e.target.value })} placeholder={v.discountType === "percent" ? "10" : "20,00"} />
         </Field>
+        {v.discountType === "percent" && !v.bonusCondition ? (
+          <Field label="Desconto em combos (%)" htmlFor="cp-combo" error={errors.comboValue} hint="Em branco = igual ao de cima" className="col-span-2">
+            <Input id="cp-combo" inputMode="numeric" value={v.comboValue} onChange={(e) => setV({ ...v, comboValue: e.target.value })} />
+          </Field>
+        ) : null}
         <Field label="Quantidade de usos" htmlFor="cp-max" error={errors.maxUses} hint="Em branco = ilimitado">
           <Input id="cp-max" type="number" min={1} value={v.maxUses as string | number} onChange={(e) => setV({ ...v, maxUses: e.target.value === "" ? "" : Number(e.target.value) })} />
         </Field>
@@ -267,6 +280,20 @@ function CouponForm({ coupon, services, onDone }: { coupon: CouponRow | null; se
             <span className="block text-[12.5px] text-muted">O atendimento precisa ser de segunda a domingo da semana do aniversário. Com “1 vez”, renova a cada ano.</span>
           </span>
           <Switch checked={v.birthdayWeekOnly} onCheckedChange={(c) => setV({ ...v, birthdayWeekOnly: c })} data-testid="cupom-aniversario-switch" />
+        </label>
+        <label className="flex items-center justify-between gap-4">
+          <span>
+            <span className="block">Só no primeiro agendamento</span>
+            <span className="block text-[12.5px] text-muted">Bloqueia quem já tem agendamento com o mesmo WhatsApp ou e-mail.</span>
+          </span>
+          <Switch checked={v.firstBookingOnly} onCheckedChange={(c) => setV({ ...v, firstBookingOnly: c })} />
+        </label>
+        <label className="flex items-center justify-between gap-4">
+          <span>
+            <span className="block">A Mel pode divulgar este cupom</span>
+            <span className="block text-[12.5px] text-muted">Só dentro do prazo. Deixe desligado em cupons particulares.</span>
+          </span>
+          <Switch checked={v.isPublic} onCheckedChange={(c) => setV({ ...v, isPublic: c })} />
         </label>
         <label className="flex items-center justify-between gap-4">
           <span>Cupom ativo</span>

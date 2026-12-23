@@ -10,7 +10,7 @@ import { requireAdmin } from "@/lib/auth";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import { whatsappLink } from "@/lib/whatsapp";
-import { giftLabel, GIFT_COLUMNS, type GiftCardRow } from "@/lib/gift-cards";
+import { giftDisplayStatus, giftLabel, GIFT_COLUMNS, type GiftCardRow } from "@/lib/gift-cards";
 import { giftTheme } from "@/lib/gift-themes";
 
 export const metadata: Metadata = { title: "Vale-presente" };
@@ -20,6 +20,8 @@ const STATUS: Record<string, [string, string]> = {
   ativo: ["Ativo", "bg-emerald-50 text-emerald-800"],
   usado: ["Usado", "bg-zinc-100 text-zinc-600"],
   cancelado: ["Cancelado", "bg-zinc-100 text-zinc-600"],
+  vencido: ["Vencido", "bg-rose-50 text-rose-700"],
+  devolvido: ["Devolvido", "bg-zinc-100 text-zinc-600"],
 };
 
 /** Pedido de vale-presente: a equipe confere o Pix e libera o vale. */
@@ -48,6 +50,7 @@ export default async function GiftOrderAdminPage({ params }: { params: Promise<{
     ...(g.pix_informed_at ? ([["Pix informado em", formatDateTime(g.pix_informed_at, tz)]] as [string, string][]) : []),
     ...(g.paid_at ? ([["Pago em", `${formatDateTime(g.paid_at, tz)}${g.payment_method === "cartao_credito" ? " (cartão)" : g.payment_method === "pix" ? " (Pix)" : ""}`]] as [string, string][]) : []),
     ...(g.expires_at ? ([["Válido até", formatDate(g.expires_at, tz)]] as [string, string][]) : []),
+    ...(g.refunded_at ? ([["Devolvido", `${formatMoney(g.refund_cents ?? 0)} em ${formatDate(g.refunded_at, tz)}`]] as [string, string][]) : []),
   ];
   return (
     <>
@@ -57,8 +60,8 @@ export default async function GiftOrderAdminPage({ params }: { params: Promise<{
       <PageHeader title={`Vale-presente ${t.emoji}`} description={g.status === "aguardando" ? "Confira se o Pix caiu na conta e libere o vale. Pagamentos no cartão são liberados sozinhos." : "Detalhes do vale-presente."} />
       <Card>
         <CardContent className="space-y-4">
-          <span className={`inline-block rounded-full px-3 py-1 text-[13px] ${STATUS[g.status][1]}`} data-testid="gift-status">
-            {STATUS[g.status][0]}
+          <span className={`inline-block rounded-full px-3 py-1 text-[13px] ${STATUS[giftDisplayStatus(g)][1]}`} data-testid="gift-status">
+            {STATUS[giftDisplayStatus(g)][0]}
           </span>
           <dl className="space-y-2 text-[14px]" data-sensitive>
             {rows.map(([k, v]) => (
@@ -69,7 +72,7 @@ export default async function GiftOrderAdminPage({ params }: { params: Promise<{
             ))}
           </dl>
           {g.message ? <p className="rounded-2xl bg-ivory p-3 font-display italic text-ink/80">“{g.message}”</p> : null}
-          <GiftOrderActions id={g.id} status={g.status} />
+          <GiftOrderActions id={g.id} status={giftDisplayStatus(g)} />
           <a
             href={whatsappLink(g.buyer_phone, `Oi, ${g.buyer_name.split(" ")[0]}! Aqui é da ${ctx.business.name} 💛 Sobre o seu vale-presente ${g.code}:`)}
             target="_blank"

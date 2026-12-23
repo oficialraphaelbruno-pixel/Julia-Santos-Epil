@@ -8,7 +8,7 @@ import { GiftCardArt } from "@/components/site/gift-card-art";
 import { GiftPayment } from "@/components/site/gift-payment";
 import { getPublicBookingData, getPublicBusiness } from "@/lib/public-data";
 import { DEFAULT_BUSINESS_SLUG } from "@/lib/env";
-import { getGiftCard, giftCheckoutUrl, giftLabel } from "@/lib/gift-cards";
+import { getGiftCard, getGiftSettings, giftCheckoutUrl, giftLabel } from "@/lib/gift-cards";
 import { giftTheme } from "@/lib/gift-themes";
 import { buildDepositInfo } from "@/lib/pix-server";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -25,6 +25,7 @@ export default async function GiftOrderPage({ params }: { params: Promise<{ id: 
   const t = giftTheme(g.theme);
   const waiting = g.status === "aguardando";
   const { settings } = await getPublicBookingData(business.id);
+  const validDays = (await getGiftSettings(business.id, business.timezone))?.validDays ?? 30;
   const checkoutUrl = waiting ? await giftCheckoutUrl(g) : null;
   const pix =
     waiting && settings
@@ -41,7 +42,7 @@ export default async function GiftOrderPage({ params }: { params: Promise<{ id: 
         </h1>
         <p className="mt-2 text-[15px] text-muted">
           {waiting
-            ? "Assim que o pagamento for confirmado, enviamos o vale por e-mail (para você e, se informado, para quem vai ganhar)."
+            ? `Assim que o pagamento for confirmado, enviamos o vale por e-mail (para você e, se informado, para quem vai ganhar). Ele vale por ${validDays} dias a partir da confirmação.`
             : `Enviamos o vale para ${g.recipient_email ? "o e-mail de quem vai ganhar e para o seu" : "o seu e-mail"}. Ele vale até ${g.expires_at ? formatDate(g.expires_at, business.timezone) : "—"}.`}
         </p>
 
@@ -73,6 +74,11 @@ export default async function GiftOrderPage({ params }: { params: Promise<{ id: 
             </div>
           )}
         </div>
+        {!waiting ? (
+          <a href={`/vale-presente/pedido/${g.id}/imagem`} download className="mt-6 inline-flex w-full items-center justify-center rounded-full border border-champagne py-3 text-[15px] font-medium text-gold-dark" data-testid="gift-download">
+            Baixar o vale em imagem (sem preço)
+          </a>
+        ) : null}
         {!waiting ? (
           <Link href={`/agendar/${business.slug}?vale=${g.code}`} className="mt-6 inline-flex w-full items-center justify-center rounded-full bg-gold-dark py-3 text-[15px] font-medium text-white">
             Agendar com o vale

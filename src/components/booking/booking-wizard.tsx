@@ -760,7 +760,7 @@ export function BookingWizard(props: Props) {
               if (linkCoupon && linkCouponPending && !coupon) {
                 setLinkCouponPending(false);
                 setApplyingCoupon(true);
-                const r = await previewCouponAction(business.slug, serviceIds, linkCoupon.code, values.phone, slot?.start);
+                const r = await previewCouponAction(business.slug, serviceIds, linkCoupon.code, values.phone, slot?.start, values.email ?? "");
                 setApplyingCoupon(false);
                 if (r.ok && r.data) {
                   setCoupon(r.data);
@@ -892,18 +892,29 @@ export function BookingWizard(props: Props) {
                   : "Você ganhou este desconto por indicar uma amiga. Obrigada! 💛"}
               </p>
             ) : refPreview && coupon ? (
-              <p className="mt-3 text-[12.5px] text-muted">Seu desconto de indicação não acumula com cupom e fica guardado para o próximo agendamento.</p>
+              <p className="mt-3 rounded-2xl bg-amber-50 px-3 py-2 text-[13px] text-amber-900" data-testid="coupon-no-referral">
+                Cupom não soma com desconto de indicação: vale só o cupom{refPreview.kind === "reward" ? ", e o seu desconto por indicar fica guardado" : ""}.
+              </p>
             ) : null}
             <GiftCodeBox
               slug={business.slug}
               serviceIds={serviceIds}
+              startsAt={slot?.start}
+              blocked={Boolean(coupon)}
               initialCode={props.giftCode ?? null}
               applied={gift}
               discountCents={giftDiscount}
               onApply={setGift}
             />
             <div className="mt-5 rounded-2xl border border-dashed border-champagne/70 p-4" data-testid="coupon-box">
-              {coupon ? (
+              {coupon && loyalty && loyaltyQualifies ? (
+                <p className="mb-2 rounded-2xl bg-amber-50 px-3 py-2 text-[13px] text-amber-900" data-testid="coupon-no-loyalty">
+                  Cupom não soma com o presente do Cartão Fidelidade. Para usar o presente, remova o cupom.
+                </p>
+              ) : null}
+              {gift && !coupon ? (
+                <p className="text-[13px] text-muted" data-testid="coupon-blocked">Cupom não soma com vale-presente.</p>
+              ) : coupon ? (
                 <div className="flex items-center justify-between gap-3 text-sm">
                   <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-emerald-800">
                     <TicketPercent className="size-4 shrink-0" />
@@ -947,7 +958,7 @@ export function BookingWizard(props: Props) {
                       data-testid="apply-coupon"
                       onClick={async () => {
                         setApplyingCoupon(true);
-                        const r = await previewCouponAction(business.slug, serviceIds, couponInput, form.getValues("phone"), slot?.start);
+                        const r = await previewCouponAction(business.slug, serviceIds, couponInput, form.getValues("phone"), slot?.start, form.getValues("email") ?? "");
                         setApplyingCoupon(false);
                         if (r.ok && r.data) {
                           setCoupon(r.data);

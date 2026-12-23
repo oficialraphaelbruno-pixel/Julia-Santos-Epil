@@ -16,6 +16,8 @@ export interface GiftApplied {
 export function GiftCodeBox({
   slug,
   serviceIds,
+  startsAt,
+  blocked,
   initialCode,
   applied,
   discountCents,
@@ -23,6 +25,9 @@ export function GiftCodeBox({
 }: {
   slug: string;
   serviceIds: string[];
+  startsAt?: string;
+  /** Há um cupom aplicado: vale e cupom não somam. */
+  blocked?: boolean;
   initialCode?: string | null;
   applied: GiftApplied | null;
   discountCents: number;
@@ -35,7 +40,7 @@ export function GiftCodeBox({
 
   async function apply(c: string) {
     setLoading(true);
-    const r = await giftCardPreviewAction(slug, c, serviceIds);
+    const r = await giftCardPreviewAction(slug, c, serviceIds, startsAt);
     setLoading(false);
     if (r.ok) {
       setError(null);
@@ -50,6 +55,13 @@ export function GiftCodeBox({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- aplica o código do link uma única vez
   }, []);
 
+  if (blocked && !applied) {
+    return (
+      <p className="mt-3 rounded-2xl border border-dashed border-champagne/70 p-4 text-[13px] text-muted" data-testid="gift-blocked">
+        O vale-presente não soma com cupom. Para usar um vale, remova o cupom.
+      </p>
+    );
+  }
   if (applied) {
     return (
       <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-emerald-300 bg-emerald-50 p-4 text-sm text-emerald-800" data-testid="gift-applied">

@@ -27,7 +27,11 @@ export function BusinessSite({
   categories,
   onlineEnabled,
   assistant = null,
+  gift = false,
+  highlight = null,
 }: {
+  gift?: boolean;
+  highlight?: { title: string; text: string } | null;
   business: PublicBusiness;
   services: PublicService[];
   categories: Category[];
@@ -48,11 +52,20 @@ export function BusinessSite({
 
   return (
     <>
-      <SiteHeader logo={business.logo_url} name={business.name} bookingHref={bookingHref} />
+      <SiteHeader logo={business.logo_url} name={business.name} bookingHref={bookingHref} gift={gift} />
 
       <main id="inicio">
+        {highlight ? (
+          <div className="relative z-10 px-5 pt-24 sm:pt-28">
+            <a href="/vale-presente" className="mx-auto flex max-w-3xl flex-col items-center gap-1 rounded-3xl border border-champagne bg-white px-6 py-4 text-center shadow-soft" data-testid="home-highlight">
+              <span className="ornament">{highlight.title}</span>
+              <span className="text-[15px] text-ink">{highlight.text}</span>
+              <span className="text-[13px] font-medium text-gold-dark underline">Ver o vale-presente</span>
+            </a>
+          </div>
+        ) : null}
         {/* ===================== HERO ===================== */}
-        <section className="grain relative overflow-hidden pt-24 sm:pt-28">
+        <section className={`grain relative overflow-hidden ${highlight ? "pt-10" : "pt-24 sm:pt-28"}`}>
           <div className="pointer-events-none absolute -right-32 top-24 hidden size-[28rem] rounded-full border border-champagne/25 md:block" aria-hidden />
           <div className="pointer-events-none absolute -right-20 top-36 hidden size-[28rem] rounded-full border border-champagne/15 md:block" aria-hidden />
 

@@ -158,7 +158,7 @@ export async function getLinkCoupon(businessId: string, timezone: string, code: 
   const db = createServiceClient();
   const { data: c } = await db
     .from("coupons")
-    .select("id, code, discount_type, discount_value, max_uses, valid_from, valid_until, service_ids, active, bonus_condition, bonus_discount_value, bonus_min_services")
+    .select("id, code, discount_type, discount_value, max_uses, valid_from, valid_until, service_ids, active, bonus_condition, bonus_discount_value, bonus_min_services, combo_discount_value")
     .eq("business_id", businessId)
     .eq("code", code)
     .maybeSingle();
@@ -220,4 +220,18 @@ export async function clientReferralLink(businessId: string, clientId: string, s
   if (!program?.enabled) return null;
   const { data } = await createServiceClient().rpc("client_referral_code", { p_client_id: clientId });
   return typeof data === "string" && data ? `${siteUrl}/indicacao/${data.toLowerCase()}` : null;
+}
+
+/** Cupons que podem ser divulgados hoje (marcados como públicos, dentro do prazo). */
+export async function getPublicCouponsToday(businessId: string, timezone: string) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
+  const { data } = await createServiceClient()
+    .from("coupons")
+    .select("code, discount_type, discount_value, valid_from, valid_until, first_booking_only, bonus_condition, bonus_discount_value, bonus_min_services, combo_discount_value")
+    .eq("business_id", businessId)
+    .eq("active", true)
+    .eq("is_public", true);
+  return ((data ?? []) as (CouponBonusFields & { code: string; valid_from: string | null; valid_until: string | null; first_booking_only: boolean })[])
+    .filter((c) => (!c.valid_from || c.valid_from <= today) && (!c.valid_until || c.valid_until >= today))
+    .map((c) => ({ code: c.code, label: couponLabel(c), validUntil: c.valid_until, firstBookingOnly: c.first_booking_only }));
 }

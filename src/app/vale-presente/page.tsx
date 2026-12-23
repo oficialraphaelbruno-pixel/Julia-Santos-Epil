@@ -34,6 +34,11 @@ export default async function GiftPage() {
             <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted">
               Presenteie alguém especial com um momento de cuidado. O vale chega por e-mail na hora em que o pagamento é confirmado, com o código para agendar pelo site.
             </p>
+            <ul className="mt-5 space-y-2 rounded-2xl border border-champagne/60 bg-white p-4 text-[14px] text-ink/80" data-testid="gift-rules">
+              <li><b>Quem compra pode ser qualquer pessoa. Quem usa precisa ser mulher</b>, como nos Termos de Uso.</li>
+              <li>Vale por {settings.validDays} dias depois do pagamento. O atendimento precisa acontecer dentro desse prazo.</li>
+              <li>Não soma com cupom e não vira dinheiro.</li>
+            </ul>
             <div className="mt-10">
               <GiftOrderForm
                 slug={business.slug}

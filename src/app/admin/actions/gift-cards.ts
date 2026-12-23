@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { assertAdmin } from "@/lib/auth";
 import { friendlyDbError } from "@/lib/constants";
 import { createServiceClient } from "@/lib/supabase/admin";
-import { parseMoneyToCents } from "@/lib/format";
+import { localToUtcIso, parseMoneyToCents } from "@/lib/format";
 import { sendGiftCardEmails } from "@/lib/gift-cards";
 import { GIFT_THEME_KEYS } from "@/lib/gift-themes";
 import { zodFieldErrors, type ActionResult } from "@/lib/action";
@@ -150,6 +150,46 @@ export async function cancelGiftOrderAction(id: string): Promise<ActionResult> {
   }
 }
 
+/** Prorroga a validade de um vale (até o fim do dia escolhido). Só o proprietário. */
+export async function extendGiftAction(id: string, date: string): Promise<ActionResult> {
+  try {
+    const ctx = await assertAdmin({ owner: true });
+    if (!z.uuid().safeParse(id).success || !z.iso.date().safeParse(date).success) return { ok: false, error: "Escolha a nova data." };
+    const { data: g } = await ctx.supabase.from("gift_cards").select("id, status, expires_at").eq("id", id).maybeSingle();
+    if (!g || g.status !== "ativo") return { ok: false, error: "Só dá para prorrogar um vale ativo ou vencido." };
+    const until = localToUtcIso(date, "23:59", ctx.business.timezone);
+    if (Date.parse(until) <= Date.now()) return { ok: false, error: "A nova validade precisa ser de hoje em diante." };
+    const { error } = await createServiceClient().from("gift_cards").update({ expires_at: until, reminder_sent_at: null }).eq("id", id).eq("status", "ativo");
+    if (error) return { ok: false, error: friendlyDbError(error.message) };
+    refresh(id);
+    return { ok: true, message: "Validade prorrogada." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro." };
+  }
+}
+
+/** Registra a devolução do dinheiro (o Pix/estorno é feito fora do site) e cancela o vale. */
+export async function refundGiftAction(id: string, value: string): Promise<ActionResult> {
+  try {
+    const ctx = await assertAdmin({ owner: true });
+    if (!z.uuid().safeParse(id).success) return { ok: false, error: "Vale inválido." };
+    const cents = parseMoneyToCents(value);
+    const { data: g } = await ctx.supabase.from("gift_cards").select("id, status, amount_cents").eq("id", id).maybeSingle();
+    if (!g || g.status !== "ativo") return { ok: false, error: "Só dá para registrar devolução de um vale pago e ainda não usado por completo." };
+    if (cents === null || cents <= 0 || cents > g.amount_cents) return { ok: false, error: "Informe um valor entre R$ 0,01 e o valor pago." };
+    const { error } = await createServiceClient()
+      .from("gift_cards")
+      .update({ status: "cancelado", balance_cents: 0, refunded_at: new Date().toISOString(), refund_cents: cents })
+      .eq("id", id)
+      .eq("status", "ativo");
+    if (error) return { ok: false, error: friendlyDbError(error.message) };
+    refresh(id);
+    return { ok: true, message: "Devolução registrada. O vale foi cancelado." };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Erro." };
+  }
+}
+
 const GIFT_ERRORS: Record<string, string> = {
   VALE_INVALIDO: "Código de vale-presente não encontrado.",
   VALE_NAO_PAGO: "Esse vale ainda não foi pago.",
@@ -159,6 +199,8 @@ const GIFT_ERRORS: Record<string, string> = {
   VALE_SEM_PROCEDIMENTO: "Esse vale é de um procedimento que não está neste agendamento.",
   VALE_SEM_VALOR: "Este agendamento já está sem valor a pagar.",
   VALE_STATUS: "Só dá para usar o vale em agendamentos pendentes ou confirmados.",
+  VALE_COM_CUPOM: "O vale-presente não aceita cupom. Remova o cupom do agendamento.",
+  VALE_FORA_VALIDADE: "O atendimento é depois da validade do vale. Prorrogue o vale ou mude a data.",
 };
 function giftError(m: string) {
   const k = Object.keys(GIFT_ERRORS).find((x) => m.includes(x));

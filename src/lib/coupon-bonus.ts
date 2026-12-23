@@ -6,6 +6,8 @@
 export type BonusCondition = "combo_mais_avulso" | "min_procedimentos";
 
 export interface CouponBonusFields {
+  /** Percentual dos combos, quando diferente do avulso (por item). */
+  combo_discount_value?: number | null;
   discount_type: "percent" | "fixed";
   discount_value: number;
   bonus_condition?: BonusCondition | null;
@@ -35,6 +37,7 @@ export function hasBonus(c: CouponBonusFields) {
 /** Ex.: "10% de desconto (15% em combo + outro procedimento)". */
 export function couponLabel(c: CouponBonusFields) {
   const base = `${valueText(c.discount_type, c.discount_value)} de desconto`;
+  if (c.combo_discount_value) return `${base} (${c.combo_discount_value}% em combos)`;
   return hasBonus(c) ? `${base} (${valueText(c.discount_type, c.bonus_discount_value!)} ${bonusConditionText(c)})` : base;
 }
 

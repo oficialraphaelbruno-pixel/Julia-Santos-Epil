@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/empty";
 import { requireAdmin } from "@/lib/auth";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { formatDateTime, formatMoney, todayKey } from "@/lib/format";
-import { giftLabel, GIFT_COLUMNS, type GiftCardRow } from "@/lib/gift-cards";
+import { giftDisplayStatus, giftLabel, GIFT_COLUMNS, type GiftCardRow } from "@/lib/gift-cards";
 import { giftTheme } from "@/lib/gift-themes";
 import { SITE_URL } from "@/lib/env";
 
@@ -19,6 +19,8 @@ const GIFT_STATUS: Record<string, [string, string]> = {
   ativo: ["Ativo", "bg-emerald-50 text-emerald-800"],
   usado: ["Usado", "bg-zinc-100 text-zinc-600"],
   cancelado: ["Cancelado", "bg-zinc-100 text-zinc-600"],
+  vencido: ["Vencido", "bg-rose-50 text-rose-700"],
+  devolvido: ["Devolvido", "bg-zinc-100 text-zinc-600"],
 };
 
 /** Configuração e vendas do vale-presente — só o administrador geral (ADM Supremo). */
@@ -85,7 +87,7 @@ export default async function GiftAdminPage() {
               </div>
               <div className="flex items-center gap-2 text-[13px]">
                 {g.status === "ativo" && g.balance_cents < g.amount_cents ? <span className="text-muted">saldo {formatMoney(g.balance_cents)}</span> : null}
-                <span className={`rounded-full px-2.5 py-0.5 ${GIFT_STATUS[g.status][1]}`}>{GIFT_STATUS[g.status][0]}</span>
+                <span className={`rounded-full px-2.5 py-0.5 ${GIFT_STATUS[giftDisplayStatus(g)][1]}`}>{GIFT_STATUS[giftDisplayStatus(g)][0]}</span>
               </div>
             </Link>
           ))}

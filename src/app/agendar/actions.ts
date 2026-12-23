@@ -16,8 +16,8 @@ import type { ActionResult } from "@/lib/action";
 import { zodFieldErrors } from "@/lib/action";
 import { buildDepositInfo, type DepositInfo } from "@/lib/pix-server";
 import { getDepositCheckout } from "@/lib/infinitepay";
-import { clientReferralLink, getPublicBookingData, getReferralProgram, resolveOffers } from "@/lib/public-data";
-import { cleanReferralCode, discountText } from "@/lib/coupon-code";
+import { clientReferralLink, getPublicBookingData, getPublicCouponsToday, getReferralProgram, resolveOffers } from "@/lib/public-data";
+import { cleanReferralCode, discountText, normalizeCouponCode } from "@/lib/coupon-code";
 import { SITE_URL } from "@/lib/env";
 import { runDepositExpiry } from "@/lib/deposit-expiry";
 import { anamneseSubmissionSchema, blockingAnswers } from "@/lib/anamnese";
@@ -147,11 +147,18 @@ export interface CouponPreview {
   finalCents: number;
 }
 
+/** "Só para o primeiro agendamento" + o cupom do dia, quando houver. */
+async function firstBookingMessage(businessId: string, timezone: string) {
+  const today = (await getPublicCouponsToday(businessId, timezone)).filter((c) => !c.firstBookingOnly);
+  const base = friendlyDbError("CUPOM_SO_PRIMEIRO");
+  return today.length ? `${base} Hoje você pode usar o cupom ${today[0].code}: ${today[0].label}.` : base;
+}
+
 /** Prévia do cupom (não consome o uso; o uso é confirmado ao concluir o agendamento). */
-export async function previewCouponAction(slug: string, serviceIds: string | string[], code: string, phone: string, startsAt?: string): Promise<ActionResult<CouponPreview>> {
+export async function previewCouponAction(slug: string, serviceIds: string | string[], code: string, phone: string, startsAt?: string, email?: string): Promise<ActionResult<CouponPreview>> {
   const ids = serviceIdsSchema.safeParse(toIds(serviceIds));
   if (!slugSchema.safeParse(slug).success || !ids.success) return { ok: false, error: "Dados inválidos." };
-  const clean = code.trim().toUpperCase().replace(/\s+/g, "");
+  const clean = normalizeCouponCode(code);
   if (!/^[A-Z0-9_-]{3,30}$/.test(clean)) return { ok: false, error: friendlyDbError("CUPOM_INVALIDO") };
   if (!(await checkRateLimit("cupom", 20, 600))) return { ok: false, error: "Muitas tentativas. Aguarde alguns minutos." };
   const business = await getPublicBusiness(slug);
@@ -166,6 +173,15 @@ export async function previewCouponAction(slug: string, serviceIds: string | str
   const row = (data as { code: string; discount_cents: number; original_cents: number; final_cents: number; error: string | null }[] | null)?.[0];
   if (error || !row) return { ok: false, error: "Não foi possível validar o cupom." };
   if (row.error) return { ok: false, error: friendlyDbError(row.error) };
+  const { data: rule } = await createServiceClient().from("coupons").select("first_booking_only").eq("business_id", business.id).eq("code", clean).maybeSingle();
+  if (rule?.first_booking_only) {
+    const { data: had } = await createServiceClient().rpc("has_previous_booking", {
+      p_business_id: business.id,
+      p_phone: normalizeBrazilPhone(phone) ?? "",
+      p_email: String(email ?? "").slice(0, 160),
+    });
+    if (had) return { ok: false, error: await firstBookingMessage(business.id, business.timezone) };
+  }
   // Cupom de aniversário: cliente já cadastrada é avisada se a data escolhida for fora da semana.
   const normalized = normalizeBrazilPhone(phone);
   if (normalized && startsAt && z.iso.datetime({ offset: true }).safeParse(startsAt).success) {
@@ -242,6 +258,13 @@ export async function createBookingAction(input: {
 
   const ids = serviceIdsSchema.safeParse([base.data.serviceId, ...(input.moreServiceIds ?? [])]);
   if (!ids.success) return { ok: false, error: friendlyDbError("SERVICO_INDISPONIVEL") };
+  // Vale-presente é conferido antes de reservar, para não criar um horário sem o vale aplicado.
+  const giftCode = String(input.giftCode ?? "").trim();
+  if (giftCode) {
+    if (input.couponCode) return { ok: false, error: friendlyDbError("VALE_COM_CUPOM"), fieldErrors: { _code: "CUPOM" } };
+    const gift = await previewGiftCard(business.id, giftCode.slice(0, 20), ids.data, base.data.startsAt);
+    if (!gift.ok) return { ok: false, error: gift.error, fieldErrors: { _code: "VALE" } };
+  }
   const offerIds = offerIdsSchema.safeParse(input.offerIds ?? []);
   const offers = offerIds.success ? await resolveSelection(business.id, ids.data, offerIds.data) : null;
   if (!offers) return { ok: false, error: friendlyDbError("OFERTA_INDISPONIVEL") };
@@ -276,6 +299,7 @@ export async function createBookingAction(input: {
   });
 
   if (error) {
+    if (error.message.includes("CUPOM_SO_PRIMEIRO")) return { ok: false, error: await firstBookingMessage(business.id, business.timezone), fieldErrors: { _code: "CUPOM" } };
     if (error.message.includes("CUPOM_")) return { ok: false, error: friendlyDbError(error.message), fieldErrors: { _code: "CUPOM" } };
     const code = error.message.includes("HORARIO_INDISPONIVEL") ? "HORARIO_INDISPONIVEL" : undefined;
     return { ok: false, error: friendlyDbError(error.message), ...(code ? { fieldErrors: { _code: code } } : {}) };
@@ -546,12 +570,12 @@ function formatDateKeyPt(day: string) {
 }
 
 /** Prévia do vale-presente na revisão do agendamento. */
-export async function giftCardPreviewAction(slug: string, code: string, serviceIds: string[]) {
+export async function giftCardPreviewAction(slug: string, code: string, serviceIds: string[], startsAt?: string) {
   if (!slugSchema.safeParse(slug).success) return { ok: false as const, error: "Indisponível." };
   if (!(await checkRateLimit("vale-previa", 15, 600))) return { ok: false as const, error: "Muitas tentativas. Aguarde alguns minutos." };
   const ids = serviceIdsSchema.safeParse(serviceIds);
   if (!ids.success) return { ok: false as const, error: "Escolha o procedimento." };
   const business = await getPublicBusiness(slug);
   if (!business) return { ok: false as const, error: "Indisponível." };
-  return previewGiftCard(business.id, String(code ?? "").slice(0, 20), ids.data);
+  return previewGiftCard(business.id, String(code ?? "").slice(0, 20), ids.data, z.iso.datetime({ offset: true }).safeParse(startsAt).success ? startsAt : undefined);
 }

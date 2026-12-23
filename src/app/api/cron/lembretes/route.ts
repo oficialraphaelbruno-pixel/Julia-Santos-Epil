@@ -9,6 +9,7 @@ import { expireOverdueDeposits, notifyExpired } from "@/lib/deposit-expiry";
 import { runAutoComplete } from "@/lib/auto-complete";
 import { expireWaitlist } from "@/lib/waitlist";
 import { previousMonth, sendMonthlyReport } from "@/lib/monthly-report";
+import { sendGiftReminders } from "@/lib/gift-cards";
 
 export const maxDuration = 60;
 
@@ -85,5 +86,9 @@ export async function GET(req: NextRequest) {
     console.error("[cron] campanhas:", e instanceof Error ? e.message : e);
     return 0;
   });
-  return NextResponse.json({ ok: true, verificados: { ...summary, retorno, campanhas } });
+  const vales = await sendGiftReminders().catch((e) => {
+    console.error("[cron] lembrete de vale:", e instanceof Error ? e.message : e);
+    return 0;
+  });
+  return NextResponse.json({ ok: true, verificados: { ...summary, retorno, campanhas, vales } });
 }

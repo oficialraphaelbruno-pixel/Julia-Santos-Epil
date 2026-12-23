@@ -49,7 +49,7 @@ export const DISCOUNT_FACTS = [
   "- Para usar um cupom: ao agendar pelo site, na revisão, preencha “Tem um cupom de desconto?” com o código. O desconto aparece antes de confirmar.",
   "- Quem abre um link de cupom já chega com o desconto aplicado no agendamento.",
   "- Cada cupom tem regras próprias (validade, procedimentos, valor mínimo e, em geral, uso uma vez por cliente). Se o cupom não valer, o site avisa na hora.",
-  "- Vale um cupom por agendamento.",
+  "- Vale um cupom por agendamento, e ele não soma com desconto de indicação, presente do Cartão Fidelidade nem vale-presente.",
 ];
 
 export interface FaqSettings {
@@ -167,6 +167,15 @@ export function careByService(services: FaqService[], kind: "pre" | "pos") {
     .filter((s) => s.text);
 }
 
+function couponFacts(list: { code: string; label: string; validUntil: string | null; firstBookingOnly: boolean }[]) {
+  const rule = "Nunca invente códigos nem descontos e nunca fale de cupom que ainda não começou.";
+  if (!list.length) return `Não há cupom que você possa divulgar hoje. ${rule} Se a pessoa pedir desconto, explique como funciona e ofereça o botão "novidades".`;
+  const items = list
+    .map((c) => `- ${c.code}: ${c.label}${c.firstBookingOnly ? ", só no primeiro agendamento" : ""}${c.validUntil ? `, até ${c.validUntil.split("-").reverse().join("/")}` : ""}.`)
+    .join("\n");
+  return `Cupons que valem hoje e que você pode informar (somente estes):\n${items}\n${rule}`;
+}
+
 /**
  * Bloco de conhecimento da assistente: tudo o que ela pode usar para responder.
  * A chave Pix entra aqui (a dona autorizou a assistente a informá-la).
@@ -181,6 +190,9 @@ export function assistantKnowledge(input: {
   bookingPath: string;
   referral?: { rewardLabel: string; friendLabel: string | null; validDays: number | null } | null;
   loyalty?: { required: number; rewardName: string; rewardValueCents: number; validDays: number | null; startDate: string } | null;
+  /** Cupons públicos que valem HOJE (nunca os futuros). */
+  couponsToday?: { code: string; label: string; validUntil: string | null; firstBookingOnly: boolean }[];
+  gift?: { validDays: number } | null;
 }) {
   const { business, settings, services, faq } = input;
   const lines: string[] = [];
@@ -237,7 +249,13 @@ export function assistantKnowledge(input: {
     lines.push("\n# Perguntas frequentes (respostas do studio)");
     for (const f of published) lines.push(`P: ${f.question.trim()}\nR: ${f.answer.trim()}${f.link_key ? ` (link: ${f.link_key})` : ""}`);
   }
-  lines.push(`\n# Descontos e cupons\n${DISCOUNT_FACTS.join("\n")}\nNunca informe nem invente códigos de cupom: você não sabe quais estão ativos. Se a pessoa pedir desconto, explique com carinho como funciona e ofereça o botão "novidades" para receber os cupons por e-mail.`);
+  lines.push(`\n# Descontos e cupons\n${DISCOUNT_FACTS.join("\n")}\n${couponFacts(input.couponsToday ?? [])}`);
+  if (input.gift) {
+    lines.push("\n# Vale-presente");
+    lines.push(
+      `Qualquer pessoa pode comprar em ${input.siteUrl}/vale-presente; quem usa precisa ser mulher. O vale é de procedimentos do site, pago na compra, chega por e-mail e também pode ser baixado em imagem. Vale por ${input.gift.validDays} dias depois do pagamento, e o atendimento precisa ser dentro desse prazo. Para usar, a cliente agenda pelo site e digita o código na revisão. Não soma com cupom e não vira dinheiro. Há 7 dias para desistir da compra, se o vale não tiver sido usado.`,
+    );
+  }
   if (input.referral) {
     const r = input.referral;
     lines.push("\n# Programa de indicação");

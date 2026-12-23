@@ -14,7 +14,8 @@ const NAV = [
   { href: "/duvidas", label: "Dúvidas" },
 ];
 
-export function SiteHeader({ logo, name, bookingHref }: { logo: string | null; name: string; bookingHref: string }) {
+export function SiteHeader({ logo, name, bookingHref, gift = false }: { logo: string | null; name: string; bookingHref: string; gift?: boolean }) {
+  const items = gift ? [...NAV.slice(0, 3), { href: "/vale-presente", label: "Vale-presente" }, ...NAV.slice(3)] : NAV;
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -35,8 +36,8 @@ export function SiteHeader({ logo, name, bookingHref }: { logo: string | null; n
       <div className="mx-auto flex h-18 max-w-6xl items-center justify-between px-5 sm:h-20 sm:px-8">
         <SecretLogo src={logo} name={name} className="h-12 w-[78px] sm:h-14 sm:w-[90px]" />
 
-        <nav className="hidden items-center gap-8 md:flex" aria-label="Principal">
-          {NAV.map((n) => (
+        <nav className="hidden items-center gap-5 md:flex lg:gap-8" aria-label="Principal">
+          {items.map((n) => (
             <a key={n.href} href={n.href} className="text-[13px] font-medium uppercase tracking-[0.18em] text-ink/70 transition hover:text-gold-dark">
               {n.label}
             </a>
@@ -62,7 +63,7 @@ export function SiteHeader({ logo, name, bookingHref }: { logo: string | null; n
       {open ? (
         <div className="animate-fade-in border-t border-line/60 bg-ivory px-5 pb-6 pt-2 md:hidden">
           <nav className="flex flex-col" aria-label="Menu">
-            {NAV.map((n) => (
+            {items.map((n) => (
               <a
                 key={n.href}
                 href={n.href}

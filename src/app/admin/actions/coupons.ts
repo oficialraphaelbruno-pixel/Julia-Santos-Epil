@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { assertAdmin } from "@/lib/auth";
 import { friendlyDbError } from "@/lib/constants";
 import { parseMoneyToCents } from "@/lib/format";
+import { normalizeCouponCode } from "@/lib/coupon-code";
 import { zodFieldErrors, type ActionResult } from "@/lib/action";
 
 const optionalDate = z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")]).optional().default("");
@@ -15,8 +16,8 @@ const couponSchema = z
     code: z
       .string()
       .trim()
-      .transform((v) => v.toUpperCase().replace(/\s+/g, ""))
-      .pipe(z.string().regex(/^[A-Z0-9_-]{3,30}$/, "Use 3 a 30 letras, números, - ou _ (sem espaços e acentos)")),
+      .transform(normalizeCouponCode)
+      .pipe(z.string().regex(/^[A-Z0-9_-]{3,30}$/, "Use 3 a 30 letras, números, - ou _")),
     description: z.string().trim().max(200).optional().default(""),
     discountType: z.enum(["percent", "fixed"]),
     discountValue: z.string().trim().min(1, "Informe o desconto"),
@@ -28,6 +29,9 @@ const couponSchema = z
     validUntil: optionalDate,
     serviceIds: z.array(z.uuid()).optional().default([]),
     active: z.boolean(),
+    comboValue: z.string().trim().optional().default(""),
+    firstBookingOnly: z.boolean().optional().default(false),
+    isPublic: z.boolean().optional().default(false),
     // Desconto maior em pacote (opcional)
     bonusCondition: z.enum(["", "combo_mais_avulso", "min_procedimentos"]).optional().default(""),
     bonusValue: z.string().trim().optional().default(""),
@@ -59,7 +63,15 @@ export async function saveCouponAction(input: CouponInput): Promise<ActionResult
       if (!okNumber) return { ok: false, error: "Informe o desconto maior do pacote.", fieldErrors: { bonusValue: "Valor inválido" } };
       if (bonusValue! <= value!) return { ok: false, error: "O desconto do pacote precisa ser maior que o desconto normal.", fieldErrors: { bonusValue: "Precisa ser maior" } };
     }
+    let combo: number | null = null;
+    if (v.comboValue && v.discountType === "percent" && !v.bonusCondition) {
+      combo = Number(v.comboValue);
+      if (!Number.isInteger(combo) || combo < 1 || combo > 100) return { ok: false, error: "Porcentagem do combo entre 1 e 100.", fieldErrors: { comboValue: "Entre 1 e 100" } };
+    }
     const row = {
+      combo_discount_value: combo,
+      first_booking_only: v.firstBookingOnly,
+      is_public: v.isPublic,
       business_id: ctx.business.id,
       code: v.code,
       description: v.description || null,

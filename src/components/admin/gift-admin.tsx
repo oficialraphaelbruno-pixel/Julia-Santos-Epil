@@ -8,6 +8,8 @@ import {
   cancelGiftOrderAction,
   confirmGiftPixAction,
   deleteGiftCampaignAction,
+  extendGiftAction,
+  refundGiftAction,
   removeGiftFromAppointmentAction,
   resendGiftEmailAction,
   saveGiftCampaignAction,
@@ -227,6 +229,8 @@ export function GiftCampaigns({ campaigns, today }: { campaigns: CampaignRow[]; 
 /** Pedido do vale: confirmar Pix, reenviar e-mail, cancelar. */
 export function GiftOrderActions({ id, status }: { id: string; status: string }) {
   const { pending, run } = useRun();
+  const [date, setDate] = useState("");
+  const [value, setValue] = useState("");
   return (
     <div className="flex flex-wrap gap-2">
       {status === "aguardando" ? (
@@ -255,6 +259,33 @@ export function GiftOrderActions({ id, status }: { id: string; status: string })
         <Button variant="outline" disabled={pending} onClick={() => run(() => resendGiftEmailAction(id))} data-testid="gift-resend">
           {pending ? <Loader2 className="animate-spin" /> : <Mail />} Reenviar vale por e-mail
         </Button>
+      ) : null}
+      {status === "ativo" || status === "vencido" ? (
+        <div className="mt-2 w-full space-y-3 rounded-2xl border border-line p-4 text-[13.5px]" data-testid="gift-manage">
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Prorrogar até" htmlFor="gift-extend">
+              <Input id="gift-extend" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </Field>
+            <Button variant="outline" disabled={pending || !date} onClick={() => run(() => extendGiftAction(id, date), () => setDate(""))} data-testid="gift-extend-save">
+              Prorrogar
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Devolução do dinheiro (R$)" htmlFor="gift-refund" hint="Faça o Pix ou estorno por fora; aqui fica registrado.">
+              <Input id="gift-refund" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="0,00" />
+            </Field>
+            <Button
+              variant="ghost"
+              disabled={pending || !value.trim()}
+              data-testid="gift-refund-save"
+              onClick={() => {
+                if (confirm("Registrar a devolução e cancelar este vale? Ele não poderá mais ser usado.")) run(() => refundGiftAction(id, value), () => setValue(""));
+              }}
+            >
+              Registrar devolução
+            </Button>
+          </div>
+        </div>
       ) : null}
     </div>
   );
