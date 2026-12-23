@@ -17,6 +17,7 @@ describe("histórico de campanhas", () => {
       ["Convite de retorno", "22/12/2026", 1, 0],
     ]);
     expect(runs[0].time).toBe("09:36");
+    expect(runs[0].sent[0]).toEqual({ email: "a@x.com", opened: null, clicked: false });
   });
   it("mostra só o que ainda vai sair", () => {
     expect(upcomingCampaigns("2026-12-23", [log("indicacao_campanha", "sent", "2026-12-23T12:36:52Z")]).map((c) => c.date)).toEqual(["2027-01-02", "2027-01-15"]);

@@ -149,7 +149,10 @@ export function renderEmailHtml(opts: {
   /** Arte no topo (substitui a logo, que já vem na arte). */
   bannerUrl?: string;
   bannerAlt?: string;
+  /** Mede abertura e clique (campanhas e retorno). */
+  tracking?: { pixel: string; link: (url: string) => string };
 }) {
+  const href = (url: string) => (opts.tracking ? opts.tracking.link(url) : url);
   const logo = opts.logoUrl ? (opts.logoUrl.startsWith("http") ? opts.logoUrl : `${SITE_URL}${opts.logoUrl}`) : null;
   // Fundo branco e texto dourado. O "background-image" branco e o color-scheme "light only"
   // evitam que apps em modo escuro (ex.: Gmail no celular) invertam as cores do e-mail.
@@ -179,9 +182,9 @@ ${
 ${rows ? `<tr><td bgcolor="#ffffff" style="padding:20px 32px;${W}"><table role="presentation" width="100%" style="border-top:1px solid #E3D3B5;border-bottom:1px solid #E3D3B5;padding:8px 0">${rows}</table></td></tr>` : `<tr><td style="height:24px"></td></tr>`}
 ${
   opts.ctaUrl
-    ? `<tr><td align="center" bgcolor="#ffffff" style="padding:0 32px 28px;${W}"><a href="${esc(opts.ctaUrl)}" style="display:inline-block;background-color:#B68D40;background-image:linear-gradient(#B68D40,#B68D40);color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 28px;border-radius:999px">${esc(opts.ctaLabel ?? "Ver agendamento")}</a>${
+    ? `<tr><td align="center" bgcolor="#ffffff" style="padding:0 32px 28px;${W}"><a href="${esc(href(opts.ctaUrl))}" style="display:inline-block;background-color:#B68D40;background-image:linear-gradient(#B68D40,#B68D40);color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:14px 28px;border-radius:999px">${esc(opts.ctaLabel ?? "Ver agendamento")}</a>${
         opts.secondaryUrl && opts.secondaryLabel
-          ? `<p style="margin:14px 0 0;font-size:14px"><a href="${esc(opts.secondaryUrl)}" style="color:#92702E;text-decoration:underline">${esc(opts.secondaryLabel)}</a></p>`
+          ? `<p style="margin:14px 0 0;font-size:14px"><a href="${esc(href(opts.secondaryUrl))}" style="color:#92702E;text-decoration:underline">${esc(opts.secondaryLabel)}</a></p>`
           : ""
       }</td></tr>`
     : ""
@@ -189,5 +192,5 @@ ${
 <tr><td bgcolor="#ffffff" style="padding:16px 32px 24px;text-align:center;font-size:12px;color:#8C6D33;border-top:1px solid #F1E7D3;${W}">${esc(opts.footer ?? opts.businessName)}${
     opts.unsubscribeUrl ? `<br><a href="${esc(opts.unsubscribeUrl)}" style="color:#8C6D33;text-decoration:underline">Não quero mais receber estes e-mails</a>` : ""
   }</td></tr>
-</table></td></tr></table></body></html>`;
+</table></td></tr></table>${opts.tracking ? `<img src="${esc(opts.tracking.pixel)}" alt="" width="1" height="1" style="display:block;border:0">` : ""}</body></html>`;
 }

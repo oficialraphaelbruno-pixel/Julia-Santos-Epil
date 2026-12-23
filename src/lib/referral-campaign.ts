@@ -6,6 +6,7 @@ import { isAnonymizedPhone } from "@/lib/phone";
 import { discountText } from "@/lib/coupon-code";
 import { clientReferralLink, getReferralProgram, type ReferralProgram } from "@/lib/public-data";
 import { optOutToken } from "@/lib/optout";
+import { newTracking, type Tracking } from "@/lib/tracking";
 
 /**
  * Campanha "indique uma amiga": cada cliente que já agendou e autorizou novidades
@@ -42,7 +43,7 @@ function content(first: string, program: ReferralProgram, link: string) {
   };
 }
 
-async function deliver(business: Biz, program: ReferralProgram, to: string, first: string, link: string, optOut: string | undefined, subjectPrefix = "") {
+async function deliver(business: Biz, program: ReferralProgram, to: string, first: string, link: string, optOut: string | undefined, subjectPrefix = "", tracking?: Tracking) {
   const e = content(first, program, link);
   return sendEmail({
     to,
@@ -59,6 +60,7 @@ async function deliver(business: Biz, program: ReferralProgram, to: string, firs
       ctaUrl: e.share,
       footer: `Você recebe este e-mail porque autorizou receber novidades do ${business.name}.`,
       unsubscribeUrl: optOut,
+      tracking,
     }),
     text: `${e.message}\n\nSeu link: ${link}${optOut ? `\n\nNão quer mais receber? ${optOut}` : ""}`,
     replyTo: business.email,
@@ -86,7 +88,8 @@ export async function sendReferralCampaign(business: Biz) {
   for (const c of await referralCampaignTargets(business.id)) {
     const link = await clientReferralLink(business.id, c.id, SITE_URL);
     if (!link) continue;
-    const r = await deliver(business, program, c.email, c.full_name.split(" ")[0], link, `${SITE_URL}/novidades/sair/${optOutToken(c.id)}`);
+    const tracking = newTracking();
+    const r = await deliver(business, program, c.email, c.full_name.split(" ")[0], link, `${SITE_URL}/novidades/sair/${optOutToken(c.id)}`, "", tracking);
     await db.from("message_logs").insert({
       business_id: business.id,
       channel: "email",
@@ -96,6 +99,7 @@ export async function sendReferralCampaign(business: Biz) {
       status: r.ok ? "sent" : r.skipped ? "skipped" : "failed",
       provider_message_id: r.ok ? r.id : null,
       error: r.ok ? null : (r.error?.slice(0, 500) ?? null),
+      track_id: tracking.id,
     });
     if (r.ok) sent++;
     else failed++;

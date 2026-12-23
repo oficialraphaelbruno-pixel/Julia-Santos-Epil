@@ -5,6 +5,7 @@ import { emailConfig, escTemplateVar, renderEmailHtml, sendEmail, sendResendTemp
 import { addDaysKey, localToUtcIso, todayKey } from "@/lib/format";
 import { formatPhone, isAnonymizedPhone } from "@/lib/phone";
 import { SITE_URL } from "@/lib/env";
+import { newTracking } from "@/lib/tracking";
 import { derivedSecret } from "@/lib/crypto";
 import { hashToken } from "@/lib/tokens";
 import { whatsappLink } from "@/lib/whatsapp";
@@ -58,7 +59,7 @@ async function stopReason(db: ReturnType<typeof createServiceClient>, a: { clien
 
 async function logMessage(
   db: ReturnType<typeof createServiceClient>,
-  row: { business_id: string; appointment_id: string; template: string; dedupe: string; to: string },
+  row: { business_id: string; appointment_id: string; template: string; dedupe: string; to: string; trackId?: string | null },
   r: Awaited<ReturnType<typeof sendEmail>>,
 ) {
   await db.from("message_logs").insert({
@@ -71,6 +72,7 @@ async function logMessage(
     status: r.ok ? "sent" : r.skipped ? "skipped" : "failed",
     provider_message_id: r.ok ? r.id : null,
     error: r.ok ? null : (r.error?.slice(0, 500) ?? null),
+    track_id: row.trackId ?? null,
   });
 }
 
@@ -169,7 +171,9 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
         NOME: first, EMPRESA: b.name, SERVICO: service, DIAS: String(days), TITULO: "", EXTRA: "", BOTAO_TEXTO: "", BOTAO_LINK: bookBase,
         LINK_AGENDAR: bookBase, LINK_QUIZ: quizUrl(token), LINK_SAIR: unsubscribeUrl(token), RODAPE: footer(b),
       };
-      const r = await sendFollowupEmail("email1", vars1, { to: c!.email!, replyTo: b.email, fromName: b.name, unsubscribeUrl: unsubscribeUrl(token), dedupe: `retorno:${a.id}` }, () => sendEmail({
+      let trackId: string | null = null;
+      const tracking = newTracking();
+      const r = await sendFollowupEmail("email1", vars1, { to: c!.email!, replyTo: b.email, fromName: b.name, unsubscribeUrl: unsubscribeUrl(token), dedupe: `retorno:${a.id}` }, () => ((trackId = tracking.id), sendEmail({
         to: c!.email!,
         subject: e.subject,
         html: renderEmailHtml({
@@ -183,13 +187,14 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
           ctaUrl: bookBase,
           footer: footer(b),
           unsubscribeUrl: unsubscribeUrl(token),
+          tracking,
         }),
         text: `${e.message}\n\nAgendar: ${bookBase}\n\n${footer(b)}\nNão quer mais receber? ${unsubscribeUrl(token)}`,
         replyTo: b.email,
         fromName: b.name,
         unsubscribeUrl: unsubscribeUrl(token),
-      }));
-      await logMessage(db, { business_id: cfg.business_id, appointment_id: a.id, template: "retorno", dedupe: `retorno:${a.id}`, to: c!.email! }, r);
+      })));
+      await logMessage(db, { trackId, business_id: cfg.business_id, appointment_id: a.id, template: "retorno", dedupe: `retorno:${a.id}`, to: c!.email! }, r);
       if (r.ok) {
         await db.from("return_followups").insert({
           id,
@@ -255,7 +260,9 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
 
       if (due2) {
         const e = secondEmailContent(first, service);
-        const r = await sendFollowupEmail("email2", baseVars, { ...sendBase, dedupe: `retorno2:${f.appointment_id}` }, () => sendEmail({
+        let trackId: string | null = null;
+        const tracking = newTracking();
+        const r = await sendFollowupEmail("email2", baseVars, { ...sendBase, dedupe: `retorno2:${f.appointment_id}` }, () => ((trackId = tracking.id), sendEmail({
           to: c.email!,
           subject: e.subject,
           html: renderEmailHtml({
@@ -271,13 +278,14 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
             secondaryUrl: bookSame,
             footer: footer(b),
             unsubscribeUrl: unsubscribeUrl(token),
+            tracking,
           }),
           text: `${e.message}\n\nFazer o quiz: ${quizUrl(token)}\nPrefiro já agendar: ${bookSame}\n\n${footer(b)}\nNão quer mais receber? ${unsubscribeUrl(token)}`,
           replyTo: b.email,
           fromName: b.name,
           unsubscribeUrl: unsubscribeUrl(token),
-        }));
-        await logMessage(db, { business_id: cfg.business_id, appointment_id: f.appointment_id, template: "retorno_quiz", dedupe: `retorno2:${f.appointment_id}`, to: c.email! }, r);
+        })));
+        await logMessage(db, { trackId, business_id: cfg.business_id, appointment_id: f.appointment_id, template: "retorno_quiz", dedupe: `retorno2:${f.appointment_id}`, to: c.email! }, r);
         if (r.ok) {
           await db.from("return_followups").update({ email2_at: new Date().toISOString() }).eq("id", f.id);
           out.email2++;
@@ -299,7 +307,9 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
         BOTAO_TEXTO: t3.buttonText,
         BOTAO_LINK: needsWa && wa ? wa : t3.sameService ? bookSame : bookBase,
       };
-      const fallback3 = () => sendEmail({
+      let trackId: string | null = null;
+      const tracking = newTracking();
+      const fallback3 = () => ((trackId = tracking.id), sendEmail({
         to: c.email!,
         subject: e.subject,
         html: renderEmailHtml({
@@ -315,15 +325,16 @@ export async function sendReturnReminders(): Promise<{ email1: number; email2: n
           secondaryUrl: secondary?.url,
           footer: footer(b),
           unsubscribeUrl: unsubscribeUrl(token),
+          tracking,
         }),
         text: `${e.message}\n\n${e.ctaLabel}: ${ctaUrl}${secondary ? `\n${secondary.label}: ${secondary.url}` : ""}\n\n${footer(b)}\nNão quer mais receber? ${unsubscribeUrl(token)}`,
         replyTo: b.email,
         fromName: b.name,
         unsubscribeUrl: unsubscribeUrl(token),
-      });
+      }));
       // Sem WhatsApp cadastrado, os modelos "dúvida" e "saúde" não fazem sentido: usa o padrão.
       const r = needsWa && !wa ? await fallback3() : await sendFollowupEmail(t3.key, vars3, { ...sendBase, dedupe: `retorno3:${f.appointment_id}` }, fallback3);
-      await logMessage(db, { business_id: cfg.business_id, appointment_id: f.appointment_id, template: "retorno_final", dedupe: `retorno3:${f.appointment_id}`, to: c.email! }, r);
+      await logMessage(db, { trackId, business_id: cfg.business_id, appointment_id: f.appointment_id, template: "retorno_final", dedupe: `retorno3:${f.appointment_id}`, to: c.email! }, r);
       if (r.ok) {
         await db.from("return_followups").update({ email3_at: new Date().toISOString() }).eq("id", f.id);
         out.email3++;

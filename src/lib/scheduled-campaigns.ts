@@ -7,8 +7,10 @@ import { formatDateKey, todayKey } from "@/lib/format";
 import { optOutToken } from "@/lib/optout";
 import { dueCampaigns, type CampaignKey } from "@/lib/campaign-calendar";
 import { sendReferralCampaign } from "@/lib/referral-campaign";
+import { sendBirthdayCampaign } from "@/lib/birthday-campaign";
+import { newTracking } from "@/lib/tracking";
 
-type Biz = { id: string; name: string; logo_url: string | null; email: string | null; timezone: string };
+type Biz = { id: string; name: string; slug: string; logo_url: string | null; email: string | null; timezone: string };
 type Content = { subject: string; title: string; message: string; banner: string; alt: string; cta: string; url: string };
 
 /** Conteúdo com as regras atuais do painel; null se o recurso estiver desligado. */
@@ -46,10 +48,11 @@ export async function sendScheduledCampaigns() {
   let sent = 0;
   if (!emailConfig().configured) return sent;
   const db = createServiceClient();
-  const { data: businesses } = await db.from("businesses").select("id, name, logo_url, email, timezone");
+  const { data: businesses } = await db.from("businesses").select("id, name, slug, logo_url, email, timezone");
   for (const b of (businesses ?? []) as Biz[]) {
     // Fora da Vercel dá para simular o dia nos testes.
     const today = (!process.env.VERCEL && process.env.CAMPAIGNS_TODAY) || todayKey(b.timezone);
+    sent += await sendBirthdayCampaign(b, today);
     for (const key of dueCampaigns(today)) {
       // Indicação tem link por cliente e o mesmo controle do botão do painel (uma vez por mês).
       if (key === "indicacao") {
@@ -69,6 +72,7 @@ export async function sendScheduledCampaigns() {
         const dedupe = `campanha:${key}:${client.id}`;
         if (already.has(dedupe) || isAnonymizedPhone(client.phone)) continue;
         const optOut = `${SITE_URL}/novidades/sair/${optOutToken(client.id)}`;
+        const tracking = newTracking();
         const r = await sendEmail({
           to: client.email,
           subject: c.subject,
@@ -84,6 +88,7 @@ export async function sendScheduledCampaigns() {
             ctaUrl: c.url,
             footer: `Você recebe este e-mail porque autorizou receber novidades do ${b.name}.`,
             unsubscribeUrl: optOut,
+            tracking,
           }),
           text: `${c.message}\n\n${c.cta}: ${c.url}\n\nNão quer mais receber? ${optOut}`,
           replyTo: b.email,
@@ -99,6 +104,7 @@ export async function sendScheduledCampaigns() {
           status: r.ok ? "sent" : r.skipped ? "skipped" : "failed",
           provider_message_id: r.ok ? r.id : null,
           error: r.ok ? null : (r.error?.slice(0, 500) ?? null),
+          track_id: tracking.id,
         });
         if (r.ok) sent++;
         await new Promise((r) => setTimeout(r, 600)); // limite de envios por segundo do Resend
