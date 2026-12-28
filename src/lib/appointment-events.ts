@@ -4,6 +4,7 @@ import { deleteEvent, getConnection, googleConfig, upsertEvent } from "@/lib/goo
 import { emailConfig, renderEmailHtml, sendEmail } from "@/lib/email";
 import { sendWhatsappTemplate, whatsappCloudConfig } from "@/lib/whatsapp-cloud";
 import { renderTemplate, type TemplateKey, type Templates } from "@/lib/templates";
+import { sendWelcomeIfFirst } from "@/lib/welcome-email";
 import { businessAddress } from "@/lib/public-data";
 import { buildAnamnesePdf } from "@/lib/anamnese-pdf";
 import type { AnamneseAnswers } from "@/lib/anamnese";
@@ -424,7 +425,8 @@ export async function notifyReferralReward(appointmentId: string) {
 export async function afterAppointmentChange(appointmentId: string, event: AppointmentEvent, opts: { manageToken?: string } = {}) {
   await Promise.allSettled([
     syncAppointmentToGoogle(appointmentId),
-    notifyAppointment(appointmentId, event, opts),
+    // A confirmação sai primeiro; as boas-vindas (só no primeiro agendamento) vêm depois.
+    notifyAppointment(appointmentId, event, opts).then(() => (event === "booking" || event === "confirm" ? sendWelcomeIfFirst(appointmentId) : false)),
     ...(event === "complete" ? [notifyReferralReward(appointmentId), notifyLoyaltyReward(appointmentId)] : []),
     // Abriu vaga: avisa quem está na lista de espera daquele dia.
     ...(event === "cancel" ? [notifyWaitlistForAppointment(appointmentId)] : []),
