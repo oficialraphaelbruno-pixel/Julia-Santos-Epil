@@ -8,6 +8,7 @@ import { optOutToken } from "@/lib/optout";
 import { dueCampaigns, type CampaignKey } from "@/lib/campaign-calendar";
 import { sendReferralCampaign } from "@/lib/referral-campaign";
 import { sendBirthdayCampaign } from "@/lib/birthday-campaign";
+import { offerDue, offerSentence, SEASONAL_OFFERS, type OfferCode, type SeasonalCoupon } from "@/lib/seasonal-content";
 import { newTracking } from "@/lib/tracking";
 
 type Biz = { id: string; name: string; slug: string; logo_url: string | null; email: string | null; timezone: string };
@@ -43,6 +44,95 @@ async function campaignContent(db: ReturnType<typeof createServiceClient>, key: 
   };
 }
 
+/** Envia para quem autorizou receber novidades, uma vez por cliente. */
+async function sendToSubscribers(db: ReturnType<typeof createServiceClient>, b: Biz, c: Content, template: string, dedupeBase: string) {
+  let sent = 0;
+    const [{ data: clients }, { data: done }] = await Promise.all([
+      db.from("clients").select("id, email, phone").eq("business_id", b.id).eq("marketing_consent", true).is("blocked_at", null).not("email", "is", null).limit(5000),
+      db.from("message_logs").select("dedupe_key").eq("business_id", b.id).eq("template", template).eq("status", "sent").limit(10000),
+    ]);
+    const already = new Set((done ?? []).map((m) => m.dedupe_key as string));
+    for (const client of (clients ?? []) as { id: string; email: string; phone: string }[]) {
+      const dedupe = `${dedupeBase}:${client.id}`;
+      if (already.has(dedupe) || isAnonymizedPhone(client.phone)) continue;
+      const optOut = `${SITE_URL}/novidades/sair/${optOutToken(client.id)}`;
+      const tracking = newTracking();
+      const r = await sendEmail({
+        to: client.email,
+        subject: c.subject,
+        html: renderEmailHtml({
+          businessName: b.name,
+          logoUrl: b.logo_url,
+          bannerUrl: `${SITE_URL}/email/${c.banner}`,
+          bannerAlt: c.alt,
+          title: c.title,
+          message: c.message,
+          details: [],
+          ctaLabel: c.cta,
+          ctaUrl: c.url,
+          footer: `Você recebe este e-mail porque autorizou receber novidades do ${b.name}.`,
+          unsubscribeUrl: optOut,
+          tracking,
+        }),
+        text: `${c.message}\n\n${c.cta}: ${c.url}\n\nNão quer mais receber? ${optOut}`,
+        replyTo: b.email,
+        fromName: b.name,
+        unsubscribeUrl: optOut,
+      });
+      await db.from("message_logs").insert({
+        business_id: b.id,
+        channel: "email",
+        template,
+        dedupe_key: r.ok ? dedupe : null,
+        recipient: client.email,
+        status: r.ok ? "sent" : r.skipped ? "skipped" : "failed",
+        provider_message_id: r.ok ? r.id : null,
+        error: r.ok ? null : (r.error?.slice(0, 500) ?? null),
+        track_id: tracking.id,
+      });
+      if (r.ok) sent++;
+      await new Promise((r) => setTimeout(r, 600)); // limite de envios por segundo do Resend
+    }
+  return sent;
+}
+
+/** Anúncio dos cupons das datas do ano: valores e prazos lidos do painel na hora do envio. */
+async function sendSeasonalOffers(db: ReturnType<typeof createServiceClient>, b: Biz, today: string) {
+  let sent = 0;
+  const { data } = await db
+    .from("coupons")
+    .select("code, discount_type, discount_value, combo_discount_value, bonus_condition, bonus_discount_value, bonus_min_services, valid_from, valid_until, once_per_client, service_ids")
+    .eq("business_id", b.id)
+    .eq("active", true)
+    .eq("is_public", true);
+  for (const coupon of (data ?? []) as SeasonalCoupon[]) {
+    if (!offerDue(coupon, today)) continue;
+    let names: string[] = [];
+    if (coupon.service_ids?.length) {
+      const { data: services } = await db.from("services").select("name").in("id", coupon.service_ids);
+      names = (services ?? []).map((s) => s.name as string);
+    }
+    const code = coupon.code as OfferCode;
+    const o = SEASONAL_OFFERS[code];
+    sent += await sendToSubscribers(
+      db,
+      b,
+      {
+        subject: o.subject,
+        title: o.title,
+        message: `${o.intro}\n\n${offerSentence(coupon, names)}\n\nTe espero! 💛\nJulia Santos`,
+        banner: `ofertas/${code.toLowerCase()}.jpg`,
+        alt: `${b.name}: ${o.name}`,
+        cta: "Agendar com o cupom",
+        url: `${SITE_URL}/agendar/${b.slug}?cupom=${code}`,
+      },
+      `campanha_oferta_${code}`,
+      `campanha:oferta:${code}:${coupon.valid_from}`,
+    );
+  }
+  return sent;
+}
+
 /** Chamado pelo disparo diário. Vai para quem autorizou receber novidades. */
 export async function sendScheduledCampaigns() {
   let sent = 0;
@@ -62,54 +152,9 @@ export async function sendScheduledCampaigns() {
       }
       const c = await campaignContent(db, key, b);
       if (!c) continue;
-      const template = `campanha_${key}`;
-      const [{ data: clients }, { data: done }] = await Promise.all([
-        db.from("clients").select("id, email, phone").eq("business_id", b.id).eq("marketing_consent", true).is("blocked_at", null).not("email", "is", null).limit(5000),
-        db.from("message_logs").select("dedupe_key").eq("business_id", b.id).eq("template", template).eq("status", "sent").limit(10000),
-      ]);
-      const already = new Set((done ?? []).map((m) => m.dedupe_key as string));
-      for (const client of (clients ?? []) as { id: string; email: string; phone: string }[]) {
-        const dedupe = `campanha:${key}:${client.id}`;
-        if (already.has(dedupe) || isAnonymizedPhone(client.phone)) continue;
-        const optOut = `${SITE_URL}/novidades/sair/${optOutToken(client.id)}`;
-        const tracking = newTracking();
-        const r = await sendEmail({
-          to: client.email,
-          subject: c.subject,
-          html: renderEmailHtml({
-            businessName: b.name,
-            logoUrl: b.logo_url,
-            bannerUrl: `${SITE_URL}/email/${c.banner}`,
-            bannerAlt: c.alt,
-            title: c.title,
-            message: c.message,
-            details: [],
-            ctaLabel: c.cta,
-            ctaUrl: c.url,
-            footer: `Você recebe este e-mail porque autorizou receber novidades do ${b.name}.`,
-            unsubscribeUrl: optOut,
-            tracking,
-          }),
-          text: `${c.message}\n\n${c.cta}: ${c.url}\n\nNão quer mais receber? ${optOut}`,
-          replyTo: b.email,
-          fromName: b.name,
-          unsubscribeUrl: optOut,
-        });
-        await db.from("message_logs").insert({
-          business_id: b.id,
-          channel: "email",
-          template,
-          dedupe_key: r.ok ? dedupe : null,
-          recipient: client.email,
-          status: r.ok ? "sent" : r.skipped ? "skipped" : "failed",
-          provider_message_id: r.ok ? r.id : null,
-          error: r.ok ? null : (r.error?.slice(0, 500) ?? null),
-          track_id: tracking.id,
-        });
-        if (r.ok) sent++;
-        await new Promise((r) => setTimeout(r, 600)); // limite de envios por segundo do Resend
-      }
+      sent += await sendToSubscribers(db, b, c, `campanha_${key}`, `campanha:${key}`);
     }
+    sent += await sendSeasonalOffers(db, b, today);
   }
   return sent;
 }

@@ -9,7 +9,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { EmptyState } from "@/components/ui/empty";
 import { Input, Select } from "@/components/ui/input";
 import { requireAdmin } from "@/lib/auth";
-import { CAMPAIGN_NAMES, groupCampaignRuns, upcomingBirthdays, upcomingCampaigns, type SentLog } from "@/lib/campaign-history";
+import { CAMPAIGN_NAMES, groupCampaignRuns, upcomingBirthdays, upcomingCampaigns, upcomingOffers, type SentLog } from "@/lib/campaign-history";
 import { formatDate, nowMs, todayKey } from "@/lib/format";
 import { filterContacts, INTEREST_LABEL, loadEmailContacts, ORIGIN_LABEL, STATUS_LABEL, type EmailFilters } from "@/lib/email-list";
 
@@ -22,7 +22,7 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
   const ctx = await requireAdmin();
   const sp = await searchParams;
   const filters: EmailFilters = Object.fromEntries(KEYS.map((k) => [k, typeof sp[k] === "string" ? (sp[k] as string) : undefined]));
-  const [all, { data: services }, { data: logs }, { data: birthdays }] = await Promise.all([
+  const [all, { data: services }, { data: logs }, { data: birthdays }, { data: offers }] = await Promise.all([
     loadEmailContacts(ctx.supabase, ctx.business.id),
     ctx.supabase.from("services").select("name").eq("business_id", ctx.business.id).neq("status", "archived").order("sort_order").order("name"),
     ctx.supabase
@@ -34,6 +34,7 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
       .order("created_at", { ascending: false })
       .limit(1000),
     ctx.supabase.from("clients").select("birthday").eq("business_id", ctx.business.id).eq("marketing_consent", true).is("blocked_at", null).not("email", "is", null).not("birthday", "is", null).limit(5000),
+    ctx.supabase.from("coupons").select("code, valid_from").eq("business_id", ctx.business.id).eq("active", true).eq("is_public", true),
   ]);
   const rows = filterContacts(all, filters, nowMs());
   const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]).toString();
@@ -51,6 +52,7 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
 
       <CampaignHistory runs={groupCampaignRuns(sentLogs, tz)} upcoming={[
           ...upcomingCampaigns(todayKey(tz), sentLogs),
+          ...upcomingOffers(todayKey(tz), offers ?? []),
           ...upcomingBirthdays(todayKey(tz), (birthdays ?? []).map((c) => c.birthday as string)),
         ].sort((a, b) => a.date.localeCompare(b.date))} />
 
