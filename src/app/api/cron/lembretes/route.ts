@@ -10,6 +10,7 @@ import { runAutoComplete } from "@/lib/auto-complete";
 import { expireWaitlist } from "@/lib/waitlist";
 import { previousMonth, sendMonthlyReport } from "@/lib/monthly-report";
 import { sendGiftReminders } from "@/lib/gift-cards";
+import { sendPendingWelcomes } from "@/lib/welcome-email";
 
 export const maxDuration = 60;
 
@@ -90,5 +91,9 @@ export async function GET(req: NextRequest) {
     console.error("[cron] lembrete de vale:", e instanceof Error ? e.message : e);
     return 0;
   });
-  return NextResponse.json({ ok: true, verificados: { ...summary, retorno, campanhas, vales } });
+  const boasVindas = await sendPendingWelcomes().catch((e) => {
+    console.error("[cron] boas-vindas:", e instanceof Error ? e.message : e);
+    return 0;
+  });
+  return NextResponse.json({ ok: true, verificados: { ...summary, retorno, campanhas, vales, boasVindas } });
 }

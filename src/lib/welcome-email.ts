@@ -83,3 +83,21 @@ export async function sendWelcomeIfFirst(appointmentId: string) {
   });
   return r.ok;
 }
+
+/**
+ * Repasse da rotina diária: primeiro agendamento dos últimos 3 dias que ainda não recebeu as
+ * boas-vindas (falha no envio, por exemplo). Começa em 28/12/2026, quando o e-mail foi criado.
+ */
+export async function sendPendingWelcomes() {
+  const since = Math.max(Date.now() - 3 * 864e5, Date.parse("2026-12-28T00:00:00-03:00"));
+  const { data } = await createServiceClient()
+    .from("appointments")
+    .select("id")
+    .gte("created_at", new Date(since).toISOString())
+    .neq("status", "cancelled")
+    .order("created_at")
+    .limit(50);
+  let sent = 0;
+  for (const a of data ?? []) if (await sendWelcomeIfFirst(a.id as string)) sent++;
+  return sent;
+}
