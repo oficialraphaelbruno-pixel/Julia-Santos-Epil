@@ -89,7 +89,7 @@ export function PainQuizView({ quiz, photoUrl, bookingHref, whatsappHref }: { qu
               if (lastQuestion) {
                 setLast(i);
                 setIndex(total);
-                pixelTrack("QuizConcluido", true);
+                pixelTrack("Lead");
                 window.scrollTo({ top: 0, behavior: "smooth" });
               } else setPicked(i);
             }}

@@ -58,12 +58,14 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3" data-testid="ads-resumo">
             {[
               ["Investido", money(t.spendCents)],
+              ["Agendamentos no site", int(t.bookings)],
+              ["Custo por agendamento", money(t.costPerBookingCents)],
               ["Conversas iniciadas", int(t.conversations)],
               ["Custo por conversa", money(t.costPerConversationCents)],
               ["Cliques no link", int(t.clicks)],
               ["Custo por clique", money(t.costPerClickCents)],
               ["Pessoas alcançadas", int(t.reach)],
-            ].slice(0, full ? 6 : 4).map(([label, value]) => (
+            ].slice(0, full ? 8 : 6).map(([label, value]) => (
               <Card key={label}>
                 <CardContent>
                   <p className="text-[13px] text-muted">{label}</p>
@@ -76,7 +78,10 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
           <p className="mt-5 rounded-2xl bg-ivory p-4 text-[15px]" data-sensitive data-testid="ads-frase">
             {t.spendCents === 0
               ? "Nenhum anúncio gastou dinheiro neste período."
-              : `Neste período, ${money(t.spendCents)} em anúncios trouxeram ${int(t.conversations)} ${t.conversations === 1 ? "conversa" : "conversas"}${t.costPerConversationCents === null ? "" : `, cerca de ${money(t.costPerConversationCents)} cada`}.`}
+              : `Neste período, ${money(t.spendCents)} em anúncios trouxeram ${int(t.bookings)} ${t.bookings === 1 ? "agendamento" : "agendamentos"} no site${t.costPerBookingCents === null ? "" : ` (cerca de ${money(t.costPerBookingCents)} cada)`} e ${int(t.conversations)} ${t.conversations === 1 ? "conversa" : "conversas"}${t.costPerConversationCents === null ? "" : `, cerca de ${money(t.costPerConversationCents)} cada`}.`}
+          </p>
+          <p className="mt-2 text-[13px] text-muted">
+            Os agendamentos são os que a Meta conseguiu ligar a um anúncio, só de quem aceitou os cookies. O total real está na Agenda.
           </p>
           {full ? (
           <>
@@ -90,7 +95,7 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
                     <CardContent>
                       <p className="font-medium">{c.campaign_name}</p>
                       <p className="mt-1 text-sm text-muted" data-sensitive>
-                        {money(n.spendCents)} investidos · {int(n.conversations)} conversas · {money(n.costPerConversationCents)} por conversa · {int(n.clicks)} cliques
+                        {money(n.spendCents)} investidos · {int(n.bookings)} agendamentos · {money(n.costPerBookingCents)} por agendamento · {int(n.conversations)} conversas · {money(n.costPerConversationCents)} por conversa · {int(n.clicks)} cliques
                       </p>
                     </CardContent>
                   </Card>
