@@ -1,5 +1,6 @@
 "use client";
 
+import { pixelTrack } from "@/lib/pixel";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -287,6 +288,7 @@ export function BookingWizard(props: Props) {
       });
       if (res.ok && res.data) {
         setResult(res.data);
+        pixelTrack("Schedule");
         return;
       }
       if (!res.ok) {

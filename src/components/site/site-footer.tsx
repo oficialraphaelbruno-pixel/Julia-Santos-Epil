@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { BrandLogo } from "@/components/site/brand-logo";
+import { CookieChoiceLink } from "@/components/site/meta-pixel";
 import { InstagramIcon, WhatsAppIcon } from "@/components/site/icons";
 import { formatPhone } from "@/lib/phone";
 import { whatsappLink } from "@/lib/whatsapp";
@@ -56,6 +57,7 @@ export function SiteFooter({ business }: { business: PublicBusiness }) {
       </div>
       <div className="border-t border-line/60 px-5 py-6 text-center text-xs text-muted">
         <p>© {year} {business.name}. Todos os direitos reservados.</p>
+        <p className="mt-2 empty:hidden"><CookieChoiceLink /></p>
         <a
           href="https://www.instagram.com/rb_assessoria.comunica/"
           target="_blank"

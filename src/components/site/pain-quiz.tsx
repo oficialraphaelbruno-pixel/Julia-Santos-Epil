@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { CalendarHeart, Check, ChevronRight, Heart } from "lucide-react";
 import { WhatsAppIcon } from "@/components/site/icons";
+import { pixelTrack } from "@/lib/pixel";
 import type { PainQuiz } from "@/lib/pain-quiz";
 
 const CTA =
@@ -88,6 +89,7 @@ export function PainQuizView({ quiz, photoUrl, bookingHref, whatsappHref }: { qu
               if (lastQuestion) {
                 setLast(i);
                 setIndex(total);
+                pixelTrack("QuizConcluido", true);
                 window.scrollTo({ top: 0, behavior: "smooth" });
               } else setPicked(i);
             }}
