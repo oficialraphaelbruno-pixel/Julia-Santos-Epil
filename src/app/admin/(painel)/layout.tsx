@@ -30,11 +30,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         businessName={ctx.business.name}
         email={ctx.email}
         dark={dark}
-        isPlatformAdmin={ctx.isPlatformAdmin}
+        isPlatformAdmin={ctx.isPlatformAdmin} isOwner={ctx.role === "owner"}
         lockedAreas={locked}
       />
       <div className="min-w-0 flex-1">
-        <AdminMobileNav logo={ctx.business.logo_url} businessName={ctx.business.name} dark={dark} isPlatformAdmin={ctx.isPlatformAdmin} lockedAreas={locked} />
+        <AdminMobileNav logo={ctx.business.logo_url} businessName={ctx.business.name} dark={dark} isPlatformAdmin={ctx.isPlatformAdmin} isOwner={ctx.role === "owner"} lockedAreas={locked} />
         <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-10">{children}</main>
       </div>
     </div>

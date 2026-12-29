@@ -46,6 +46,8 @@ interface NavItem {
   icon: typeof Users;
   /** Só aparece para o administrador geral. */
   platformOnly?: boolean;
+  /** Só aparece para a proprietária e o administrador geral. */
+  ownerOnly?: boolean;
   /** Some do menu quando a área estiver bloqueada. */
   hideWhenLocked?: string;
 }
@@ -62,7 +64,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/admin/lista-de-espera", label: "Lista de espera", short: "Espera", icon: BellRing },
   { href: "/admin/insights", label: "Insights do site", short: "Insights", icon: BarChart3 },
   { href: "/admin/resumo", label: "Resumo do mês", short: "Resumo", icon: FileBarChart, platformOnly: true },
-  { href: "/admin/anuncios", label: "Anúncios", short: "Anúncios", icon: Megaphone, platformOnly: true },
+  { href: "/admin/anuncios", label: "Anúncios", short: "Anúncios", icon: Megaphone, ownerOnly: true },
   { href: "/admin/clientes", label: "Clientes", short: "Clientes", icon: Users },
   { href: "/admin/servicos", label: "Serviços", short: "Serviços", icon: Sparkles },
   { href: "/admin/financeiro", label: "Financeiro", short: "Financeiro", icon: Landmark, hideWhenLocked: "financeiro" },
@@ -87,8 +89,8 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 /** Itens visíveis para a usuária atual. */
-export function visibleNav(isPlatformAdmin: boolean, lockedAreas: string[]) {
-  return NAV_ITEMS.filter((i) => (!i.platformOnly || isPlatformAdmin) && !(i.hideWhenLocked && lockedAreas.includes(i.hideWhenLocked)));
+export function visibleNav(isPlatformAdmin: boolean, lockedAreas: string[], isOwner = false) {
+  return NAV_ITEMS.filter((i) => (!i.platformOnly || isPlatformAdmin) && (!i.ownerOnly || isOwner || isPlatformAdmin) && !(i.hideWhenLocked && lockedAreas.includes(i.hideWhenLocked)));
 }
 
 function isActive(path: string, href: string) {
@@ -101,6 +103,7 @@ export function AdminSidebar({
   email,
   dark,
   isPlatformAdmin = false,
+  isOwner = false,
   lockedAreas = [],
 }: {
   logo: string | null;
@@ -108,10 +111,11 @@ export function AdminSidebar({
   email: string;
   dark: boolean;
   isPlatformAdmin?: boolean;
+  isOwner?: boolean;
   lockedAreas?: string[];
 }) {
   const path = usePathname();
-  const items = visibleNav(isPlatformAdmin, lockedAreas);
+  const items = visibleNav(isPlatformAdmin, lockedAreas, isOwner);
   return (
     <aside className="sticky top-0 hidden h-dvh w-68 shrink-0 flex-col border-r border-line/80 bg-white lg:flex">
       <div className="flex items-start justify-between gap-2 pb-4 pl-6 pr-4 pt-7">
@@ -161,16 +165,18 @@ export function AdminMobileNav({
   businessName,
   dark,
   isPlatformAdmin = false,
+  isOwner = false,
   lockedAreas = [],
 }: {
   logo: string | null;
   businessName: string;
   dark: boolean;
   isPlatformAdmin?: boolean;
+  isOwner?: boolean;
   lockedAreas?: string[];
 }) {
   const path = usePathname();
-  const items = visibleNav(isPlatformAdmin, lockedAreas);
+  const items = visibleNav(isPlatformAdmin, lockedAreas, isOwner);
   const [open, setOpen] = useState(false);
   const bottom = [NAV_ITEMS[0], NAV_ITEMS[1], null, NAV_ITEMS[2]];
 

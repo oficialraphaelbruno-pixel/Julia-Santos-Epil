@@ -15,8 +15,8 @@ const int = (n: number) => n.toLocaleString("pt-BR");
 const money = (c: number | null) => (c === null ? "—" : formatMoney(c));
 
 export default async function AdsPage({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
-  // Dados de investimento: só o administrador geral.
-  await requireAdmin({ platformAdmin: true });
+  // Proprietária vê o resumo; o administrador geral vê também campanhas e anúncios.
+  const { isPlatformAdmin: full } = await requireAdmin({ owner: true });
   const { periodo } = await searchParams;
   const period = periodo && periodo in PERIODS ? (periodo as keyof typeof PERIODS) : "last_7d";
   const report = await loadAdReport(period);
@@ -50,7 +50,7 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
         <Card>
           <CardContent>
             <p className="font-medium">Não foi possível carregar os dados.</p>
-            <p className="mt-1 text-sm text-muted">Resposta da Meta: {report.state === "error" ? report.message : ""}</p>
+            <p className="mt-1 text-sm text-muted">{full && report.state === "error" ? `Resposta da Meta: ${report.message}` : "Tente de novo mais tarde."}</p>
           </CardContent>
         </Card>
       ) : (
@@ -63,7 +63,7 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
               ["Cliques no link", int(t.clicks)],
               ["Custo por clique", money(t.costPerClickCents)],
               ["Pessoas alcançadas", int(t.reach)],
-            ].map(([label, value]) => (
+            ].slice(0, full ? 6 : 4).map(([label, value]) => (
               <Card key={label}>
                 <CardContent>
                   <p className="text-[13px] text-muted">{label}</p>
@@ -73,6 +73,13 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
             ))}
           </div>
 
+          <p className="mt-5 rounded-2xl bg-ivory p-4 text-[15px]" data-sensitive data-testid="ads-frase">
+            {t.spendCents === 0
+              ? "Nenhum anúncio gastou dinheiro neste período."
+              : `Neste período, ${money(t.spendCents)} em anúncios trouxeram ${int(t.conversations)} ${t.conversations === 1 ? "conversa" : "conversas"}${t.costPerConversationCents === null ? "" : `, cerca de ${money(t.costPerConversationCents)} cada`}.`}
+          </p>
+          {full ? (
+          <>
           <h2 className="mb-3 mt-8 font-display text-xl">Campanhas</h2>
           {report.campaigns.length ? (
             <div className="space-y-3">
@@ -114,6 +121,8 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
           <a href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${report.account}`} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex items-center gap-1 text-sm text-gold-dark">
             Abrir o Gerenciador de Anúncios <ExternalLink className="size-3.5" />
           </a>
+          </>
+          ) : null}
         </>
       )}
     </>
