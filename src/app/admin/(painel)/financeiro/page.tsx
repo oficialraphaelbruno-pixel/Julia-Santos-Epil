@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { BankCard } from "@/components/admin/bank-card";
+import { bankBalance, type BankExpense, type BankMark, type BankPayment } from "@/lib/bank";
 import Link from "next/link";
 import { AlertTriangle, ArrowDownRight, CreditCard, ArrowUpRight, ChevronLeft, ChevronRight, Download, Scale, TicketPercent, Wallet } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
@@ -7,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { AreaLockedNotice } from "@/components/admin/area-locked-notice";
 import { AREA_LABEL } from "@/lib/permissions";
 import { requireAdmin } from "@/lib/auth";
-import { formatDateKey, formatMoney, localToUtcIso, toLocalDateKey, todayKey } from "@/lib/format";
+import { formatDateKey, formatMoney, localToUtcIso, toLocalDateKey, todayKey, formatDateTime } from "@/lib/format";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
@@ -87,6 +89,33 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       .order("paid_at", { ascending: false }),
   ]);
   const s = (summary ?? {}) as Summary;
+
+  // Quadro "Deveria ter no banco": vale para o momento atual, por isso só no mês corrente.
+  let bank: Parameters<typeof BankCard>[0]["data"] = null;
+  const isCurrent = month === today.slice(0, 7);
+  if (isCurrent) {
+    const { data: marks } = await ctx.supabase.from("bank_marks").select("id, kind, amount_cents, note, at").eq("business_id", ctx.business.id).order("at", { ascending: false }).limit(500);
+    const base = ((marks ?? []) as BankMark[]).find((m) => m.kind === "saldo");
+    if (base) {
+      const [{ data: pays }, { data: exps }] = await Promise.all([
+        ctx.supabase
+          .from("payments")
+          .select("kind, method, amount_cents, fee_cents, paid_at, description, notes, appointment:appointments(service_name, client:clients(full_name))")
+          .eq("business_id", ctx.business.id)
+          .gt("paid_at", base.at)
+          .limit(2000),
+        ctx.supabase.from("expenses").select("description, method, amount_cents, paid_at, updated_at").eq("business_id", ctx.business.id).gte("paid_at", toLocalDateKey(base.at, tz)).limit(2000),
+      ]);
+      const rows = (pays ?? []) as unknown as (BankPayment & { description: string | null; notes: string | null; appointment: { service_name: string; client: { full_name: string } | null } | null })[];
+      const result = bankBalance(
+        (marks ?? []) as BankMark[],
+        rows.map((p) => ({ ...p, label: p.appointment ? `${p.appointment.client?.full_name ?? ""} (${p.appointment.service_name})` : (p.description ?? p.notes ?? "Receita avulsa") })),
+        (exps ?? []) as BankExpense[],
+        tz,
+      );
+      if (result) bank = { expectedCents: result.expectedCents, baseCents: result.base.amount_cents, baseAt: formatDateTime(result.base.at, tz), lines: result.lines };
+    }
+  }
   const incomes: IncomeRow[] = ((payments ?? []) as unknown as (IncomeRow & { appointment: { service_name: string; client: { full_name: string } | null } | null })[]).map((p) => ({
     ...p,
     date_key: toLocalDateKey(p.paid_at, tz),
@@ -209,6 +238,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           </strong>
         </span>
       </div>
+
+      {isCurrent ? <BankCard data={bank} /> : null}
 
       <div className="card-premium mt-5 p-5 sm:p-6">
         <p className="font-display text-lg">Últimos 6 meses</p>
