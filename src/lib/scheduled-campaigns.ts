@@ -10,6 +10,7 @@ import { sendReferralCampaign } from "@/lib/referral-campaign";
 import { sendBirthdayCampaign } from "@/lib/birthday-campaign";
 import { offerDue, offerSentence, SEASONAL_OFFERS, type OfferCode, type SeasonalCoupon } from "@/lib/seasonal-content";
 import { newTracking } from "@/lib/tracking";
+import { INVITE_CLIENT_IDS, INVITE_DATE, INVITE_TEMPLATE, inviteMessage } from "@/lib/invite-campaign";
 import { greetingName, YEAR_END_DATE, YEAR_END_TEMPLATE, yearEndMessage } from "@/lib/year-end-campaign";
 
 type Biz = { id: string; name: string; slug: string; logo_url: string | null; email: string | null; timezone: string };
@@ -185,6 +186,60 @@ async function sendYearEndThanks(db: ReturnType<typeof createServiceClient>, b: 
   return sent;
 }
 
+/** Convite de 02/01/2027 para as clientes listadas, uma vez por cliente. */
+async function sendInvite2027(db: ReturnType<typeof createServiceClient>, b: Biz, today: string) {
+  if (today !== INVITE_DATE) return 0;
+  const [{ data: clients }, { data: done }] = await Promise.all([
+    db.from("clients").select("id, full_name, email, phone").eq("business_id", b.id).in("id", INVITE_CLIENT_IDS).eq("marketing_consent", false).is("blocked_at", null).not("email", "is", null),
+    db.from("message_logs").select("dedupe_key").eq("business_id", b.id).eq("template", INVITE_TEMPLATE).eq("status", "sent"),
+  ]);
+  const already = new Set((done ?? []).map((m) => m.dedupe_key as string));
+  let sent = 0;
+  for (const client of (clients ?? []) as { id: string; full_name: string; email: string; phone: string }[]) {
+    const dedupe = `campanha:convite:2027:${client.id}`;
+    if (already.has(dedupe) || isAnonymizedPhone(client.phone)) continue;
+    const c = inviteMessage(greetingName(client.full_name));
+    const join = `${SITE_URL}/novidades/entrar/${optOutToken(client.id)}`;
+    const book = `${SITE_URL}/agendar/${b.slug}`;
+    const tracking = newTracking();
+    const r = await sendEmail({
+      to: client.email,
+      subject: c.subject,
+      html: renderEmailHtml({
+        businessName: b.name,
+        logoUrl: b.logo_url,
+        bannerUrl: `${SITE_URL}/email/agenda-2027.jpg`,
+        bannerAlt: `${b.name}: agenda 2027 aberta`,
+        title: c.title,
+        message: c.message,
+        details: [],
+        ctaLabel: c.cta,
+        ctaUrl: join,
+        secondaryLabel: c.secondary,
+        secondaryUrl: book,
+        tracking,
+      }),
+      text: `${c.title}\n\n${c.message}\n\n${c.cta}: ${join}\n${c.secondary}: ${book}`,
+      replyTo: b.email,
+      fromName: b.name,
+    });
+    await db.from("message_logs").insert({
+      business_id: b.id,
+      channel: "email",
+      template: INVITE_TEMPLATE,
+      dedupe_key: r.ok ? dedupe : null,
+      recipient: client.email,
+      status: r.ok ? "sent" : r.skipped ? "skipped" : "failed",
+      provider_message_id: r.ok ? r.id : null,
+      error: r.ok ? null : (r.error?.slice(0, 500) ?? null),
+      track_id: tracking.id,
+    });
+    if (r.ok) sent++;
+    await new Promise((r) => setTimeout(r, 600));
+  }
+  return sent;
+}
+
 /** Chamado pelo disparo diário. Vai para quem autorizou receber novidades. */
 export async function sendScheduledCampaigns() {
   let sent = 0;
@@ -208,6 +263,7 @@ export async function sendScheduledCampaigns() {
     }
     sent += await sendSeasonalOffers(db, b, today);
     sent += await sendYearEndThanks(db, b, today);
+    sent += await sendInvite2027(db, b, today);
   }
   return sent;
 }
