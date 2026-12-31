@@ -8,6 +8,7 @@ export const CAMPAIGN_NAMES: Record<string, string> = {
   indicacao_campanha: "Indique uma amiga",
   campanha_fidelidade: "Cartão fidelidade",
   campanha_vale_presente: "Vale-presente",
+  campanha_fim_de_ano_2026: "Agradecimento de fim de ano",
   aniversario_mes: "Aniversário: é o seu mês",
   aniversario_semana: "Aniversário: é a sua semana",
   aniversario_followup: "Aniversário: último lembrete",
