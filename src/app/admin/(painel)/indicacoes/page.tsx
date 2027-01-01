@@ -10,8 +10,12 @@ import { ReferralRewardButton } from "@/components/admin/referral-reward-button"
 import { EmptyState } from "@/components/ui/empty";
 import { requireAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
+import { SITE_URL } from "@/lib/env";
+import { whatsappLink } from "@/lib/whatsapp";
 import { AREA_LABEL } from "@/lib/permissions";
 import { discountText } from "@/lib/coupon-code";
+import { isAnonymizedPhone } from "@/lib/phone";
+import { greetingName } from "@/lib/year-end-campaign";
 import type { ReferralProgram } from "@/lib/public-data";
 
 export const metadata: Metadata = { title: "Indicações" };
@@ -21,7 +25,7 @@ interface Row {
   status: "pending" | "qualified" | "cancelled";
   created_at: string;
   qualified_at: string | null;
-  referrer: { id: string; full_name: string } | null;
+  referrer: { id: string; full_name: string; phone: string } | null;
   referred: { id: string; full_name: string } | null;
   reward: Reward | Reward[] | null;
 }
@@ -56,7 +60,7 @@ export default async function ReferralsPage() {
     ctx.supabase
       .from("referrals")
       .select(
-        "id, status, created_at, qualified_at, referrer:clients!referrals_business_id_referrer_client_id_fkey(id, full_name), referred:clients!referrals_business_id_referred_client_id_fkey(id, full_name), reward:referral_rewards(id, status, discount_type, discount_value, expires_at, used:appointments!referral_rewards_used_appointment_id_fkey(id, reference_code))",
+        "id, status, created_at, qualified_at, referrer:clients!referrals_business_id_referrer_client_id_fkey(id, full_name, phone), referred:clients!referrals_business_id_referred_client_id_fkey(id, full_name), reward:referral_rewards(id, status, discount_type, discount_value, expires_at, used:appointments!referral_rewards_used_appointment_id_fkey(id, reference_code))",
       )
       .eq("business_id", ctx.business.id)
       .order("created_at", { ascending: false })
@@ -138,6 +142,20 @@ export default async function ReferralsPage() {
                   ) : (
                     <span className="text-muted">sem desconto ainda</span>
                   )}
+                  {reward?.status === "available" && !expired && r.referrer?.phone && !isAnonymizedPhone(r.referrer.phone) ? (
+                    <a
+                      href={whatsappLink(
+                        r.referrer.phone,
+                        `Oi, ${greetingName(r.referrer.full_name)}! 💛 ${r.referred ? greetingName(r.referred.full_name) : "Sua amiga"} veio por indicação sua, muito obrigada! Você ganhou ${discountText(reward.discount_type, reward.discount_value)} no próximo atendimento${reward.expires_at ? `, válido até ${formatDate(reward.expires_at, tz)}` : ""}. É só agendar pelo site com o mesmo WhatsApp e e-mail do seu cadastro: ${SITE_URL}/agendar/${ctx.business.slug}`,
+                      )}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-full border border-champagne px-3 py-1 text-gold-dark"
+                      data-testid="referral-whatsapp"
+                    >
+                      Avisar no WhatsApp
+                    </a>
+                  ) : null}
                   {reward && reward.status !== "used" && canEdit ? <ReferralRewardButton rewardId={reward.id} status={reward.status} /> : null}
                 </div>
               </div>
